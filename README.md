@@ -1,0 +1,100 @@
+<h1 align="center">ragrock</h1>
+
+<h3 align="center">
+An end-to-end framework for building RAG systems: from document extraction to retrieval, generation and evaluation
+</h3>
+
+<p align="center">
+  <img alt="Python" src="https://img.shields.io/badge/python-3.11%2B-blue">
+  <img alt="Pydantic v2" src="https://img.shields.io/badge/pydantic-v2-e92063">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-pytest-0a9edc">
+</p>
+
+<p align="center">
+| <a href="#installation"><b>Installation</b></a>
+| <a href="#quickstart"><b>Quickstart</b></a>
+| <a href="#development"><b>Development</b></a> |
+</p>
+
+---
+
+ragrock is an end-to-end framework for building retrieval-augmented generation (RAG) systems. Document extraction (PDF, DOCX, HTML and XML to clean Markdown and text) is available today; chunking, retrieval, generation and evaluation metrics are on the way.
+
+## Installation
+
+ragrock needs Python 3.11 or newer. Install it from source:
+
+```bash
+cd ragrock
+pip install -e .                 # core
+pip install -e ".[anthropic]"    # + Claude vision client
+pip install -e ".[openai]"       # + OpenAI-compatible vision client
+pip install -e ".[llm]"          # both LLM clients
+```
+
+To OCR scanned pages you also need the Tesseract binary:
+
+```bash
+brew install tesseract                       # macOS
+sudo apt install tesseract-ocr               # Debian / Ubuntu
+sudo apt install tesseract-ocr-hin           # extra language packs as needed
+```
+
+Without Tesseract, digital PDFs and the other formats still work. Scanned pages go to the LLM if one is configured. Otherwise they come back empty with a warning.
+
+## Quickstart
+
+```python
+from ragrock import DocumentExtractor
+
+extractor = DocumentExtractor()
+doc = extractor.extract("report.pdf")
+
+doc.markdown          # whole document as Markdown
+doc.text              # plain text
+doc.confidence        # 0-1, character-weighted over pages
+doc.metadata.title    # title, author, dates, page_count, sha256, ...
+
+for page in doc.pages:
+    print(page.page_number, page.method, page.confidence)
+
+for el in doc.elements:  # reading order, ready for chunking
+    print(el.type, el.level, el.page_number, el.markdown[:60])
+```
+
+Paths, raw `bytes` and binary file objects are all accepted:
+
+```python
+with open("policy.docx", "rb") as fh:
+    doc = extractor.extract(fh.read(), file_name="policy.docx", extra_metadata={"tenant": "acme"})
+
+docs = extractor.extract_directory("./data", recursive=True, max_workers=4)
+```
+
+More examples are in [example_usage.py](example_usage.py).
+
+## Format notes
+
+| Format | Notes |
+|---|---|
+| **PDF** | Headings come from font size and bold text. Ruled tables become Markdown tables. Repeated headers, footers and page numbers are removed. The outline goes to `metadata.extra["toc"]`. Encrypted files need `pdf_password`. |
+| **DOCX** | Paragraphs and tables stay in body order. Title and Heading styles, list numbering (ordered or bulleted), bold, italic, quote and code styles are mapped. Merged cells are handled. Embedded images are counted but not OCR'd. |
+| **HTML** | Boilerplate is removed. `<main>` or `<article>` content is preferred. Nested lists, tables (`colspan`, `<thead>`, captions), code blocks with their language and `<meta>` tags are handled. |
+| **XML** | Parsed with `defusedxml`. Container elements become headings, and runs of repeated record-like elements become tables. XHTML is passed to the HTML extractor. |
+
+## Known limitations
+
+- Tables **without drawn borders** are not detected as tables in the native or OCR paths. Their cells come out as plain text. Use `llm` mode for table-heavy scans.
+- An LLM's self-reported confidence is an estimate. Check it against `page.metadata["agreement_with_previous"]`.
+- DOCX embedded images are not OCR'd.
+
+## Development
+
+```bash
+pip install -e ".[dev]"     # pytest, pytest-cov, coverage
+pytest                      # runs the suite with coverage (term + htmlcov/ + coverage.xml)
+pytest --no-cov -q          # faster, no coverage
+open htmlcov/index.html     # browse line-by-line coverage
+```
+
+The test suite builds its PDFs, DOCX files and markup in memory, so there are no binary fixtures. OCR is faked by default. Tests marked `@pytest.mark.tesseract` run against the real Tesseract binary and are skipped when it isn't installed. The build fails if coverage drops below the `fail_under` value in `pyproject.toml`.

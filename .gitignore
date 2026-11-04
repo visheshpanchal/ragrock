@@ -1,0 +1,16 @@
+.pytest_cache
+.venv
+__pycache__
+*.pyc
+
+# test / coverage artifacts
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# build
+dist/
+build/
+*.egg-info/
+.DS_Store
