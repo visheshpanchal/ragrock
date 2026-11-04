@@ -164,7 +164,11 @@ def test_pipeline_needs_stages():
 @pytest.mark.parametrize("cls", [SyncPipeline, AsyncPipeline])
 class TestSequential:
     def stages(self):
-        return [Put("a", lambda c: c["seed"] + 1), APut("b", "async"), Put("c", lambda c: (c["a"], c["b"]))]
+        return [
+            Put("a", lambda c: c["seed"] + 1),
+            APut("b", "async"),
+            Put("c", lambda c: (c["a"], c["b"])),
+        ]
 
     def test_run(self, cls):
         ctx = cls(self.stages()).run({"seed": 1})
@@ -189,7 +193,9 @@ class TestSequential:
 class TestNesting:
     def test_pipeline_as_stage_returns_only_changes(self):
         shared = object()
-        inner = SyncPipeline([Put("new", lambda c: 1), Put("same", lambda c: c["same"])], name="inner")
+        inner = SyncPipeline(
+            [Put("new", lambda c: 1), Put("same", lambda c: c["same"])], name="inner"
+        )
         ctx = PipelineContext(data={"same": shared})
         assert inner.invoke(ctx) == {"new": 1}
         assert [r.name for r in ctx.records] == ["put:new", "put:same", "inner"]
@@ -207,7 +213,9 @@ class TestNesting:
             inner.invoke(ctx)
         assert info.value.stage_name == "inner"
         assert [(r.name, r.status) for r in ctx.records] == [
-            ("put:ok", "success"), ("flaky", "failed"), ("inner", "failed"),
+            ("put:ok", "success"),
+            ("flaky", "failed"),
+            ("inner", "failed"),
         ]
 
 

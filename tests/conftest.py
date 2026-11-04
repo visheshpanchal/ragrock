@@ -29,8 +29,12 @@ def pytest_collection_modifyitems(config, items):
 class FakeLLM:
     """VisionLLMClient stand-in that records calls and returns canned results."""
 
-    def __init__(self, markdown: str = "# Scanned\n\nHello from the LLM.", confidence: float | None = 0.9,
-                 error: Exception | None = None):
+    def __init__(
+        self,
+        markdown: str = "# Scanned\n\nHello from the LLM.",
+        confidence: float | None = 0.9,
+        error: Exception | None = None,
+    ):
         self.markdown = markdown
         self.confidence = confidence
         self.error = error
@@ -40,8 +44,13 @@ class FakeLLM:
         self.calls.append((image_png, prompt))
         if self.error:
             raise self.error
-        return LLMResult(markdown=self.markdown, confidence=self.confidence, model="fake",
-                         input_tokens=10, output_tokens=5)
+        return LLMResult(
+            markdown=self.markdown,
+            confidence=self.confidence,
+            model="fake",
+            input_tokens=10,
+            output_tokens=5,
+        )
 
 
 @pytest.fixture
@@ -81,7 +90,7 @@ def native_pdf() -> bytes:
     page.insert_text((72, 120), "Overview Section", fontsize=11, fontname="hebo")
     cut = LOREM.index(" ", 80)
     page.insert_text((72, 145), LOREM[:cut], fontsize=11)
-    page.insert_text((72, 159), LOREM[cut + 1:], fontsize=11)
+    page.insert_text((72, 159), LOREM[cut + 1 :], fontsize=11)
     page.insert_text((72, 200), "• first bullet point", fontsize=11)
     page.insert_text((72, 230), "• second bullet point", fontsize=11)
 
@@ -95,17 +104,21 @@ def native_pdf() -> bytes:
             page.insert_textbox(rect + (4, 4, -4, -2), val, fontsize=10)
 
     for i in range(30):  # extra body text so 11pt is clearly the body size
-        page.insert_text((72, 360 + i * 12), f"Body line {i} with ordinary words in it.", fontsize=11)
+        page.insert_text(
+            (72, 360 + i * 12), f"Body line {i} with ordinary words in it.", fontsize=11
+        )
 
-    doc.set_metadata({
-        "title": "Annual Report 2025",
-        "author": "Jane Doe",
-        "subject": "Finance",
-        "keywords": "finance; report, annual",
-        "creationDate": "D:20250102030405+05'30'",
-        "modDate": "D:20250203000000Z",
-        "producer": "pytest",
-    })
+    doc.set_metadata(
+        {
+            "title": "Annual Report 2025",
+            "author": "Jane Doe",
+            "subject": "Finance",
+            "keywords": "finance; report, annual",
+            "creationDate": "D:20250102030405+05'30'",
+            "modDate": "D:20250203000000Z",
+            "producer": "pytest",
+        }
+    )
     doc.set_toc([[1, "Annual Report", 1]])
     return _pdf_bytes(doc)
 
@@ -120,7 +133,9 @@ def multipage_pdf() -> bytes:
         page = doc.new_page()
         h = page.rect.height
         page.insert_text((72, 30), "ACME Corp Confidential", fontsize=9)
-        page.insert_textbox(pymupdf.Rect(72, 110, 520, 300), f"Chapter {n} content. {LOREM}", fontsize=11)
+        page.insert_textbox(
+            pymupdf.Rect(72, 110, 520, 300), f"Chapter {n} content. {LOREM}", fontsize=11
+        )
         page.insert_text((300, h - 20), f"Page {n} of 4", fontsize=9)
     return _pdf_bytes(doc)
 

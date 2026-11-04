@@ -49,7 +49,9 @@ class VisionLLMClient(Protocol):
     def transcribe(self, image_png: bytes, prompt: str) -> LLMResult: ...
 
 
-def parse_llm_output(raw: str, model: Optional[str] = None, in_tok: int = 0, out_tok: int = 0) -> LLMResult:
+def parse_llm_output(
+    raw: str, model: Optional[str] = None, in_tok: int = 0, out_tok: int = 0
+) -> LLMResult:
     """Strip code fences, pull out the self-reported confidence, penalise [illegible] marks."""
     raw = raw or ""
     conf: Optional[float] = None
@@ -65,7 +67,9 @@ def parse_llm_output(raw: str, model: Optional[str] = None, in_tok: int = 0, out
     if conf is not None and illegible:
         words = max(len(md.split()), 1)
         conf = max(0.0, conf - min(0.5, 2.0 * illegible / words))
-    return LLMResult(markdown=md, confidence=conf, model=model, input_tokens=in_tok, output_tokens=out_tok)
+    return LLMResult(
+        markdown=md, confidence=conf, model=model, input_tokens=in_tok, output_tokens=out_tok
+    )
 
 
 class AnthropicVisionClient:

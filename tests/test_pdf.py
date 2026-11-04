@@ -2,11 +2,18 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from ragrock import DocumentExtractor, ExtractionConfig, ExtractionMethod, LLMConfig, LLMMode, PDFStrategy
+from ragrock import (
+    DocumentExtractor,
+    ExtractionConfig,
+    ExtractionMethod,
+    LLMConfig,
+    LLMMode,
+    PDFStrategy,
+)
+from ragrock.extractors.base import text_element
 from ragrock.extractors.pdf import PDFExtractor, _parse_pdf_date
 from ragrock.llm import LLMResult
 from ragrock.models import BoundingBox, ElementType, PageResult
-from ragrock.extractors.base import text_element
 
 from .conftest import LOREM, FakeLLM, make_metadata
 
@@ -30,10 +37,10 @@ def ocr_data(words):
 
 
 SCAN_WORDS = [
-    ("Invoice", 96, 1, 1, 1, 100, 100, 60),     # tall line -> heading level 1
-    ("", -1, 1, 1, 1, 0, 0, 0),                 # tesseract layout rows
+    ("Invoice", 96, 1, 1, 1, 100, 100, 60),  # tall line -> heading level 1
+    ("", -1, 1, 1, 1, 0, 0, 0),  # tesseract layout rows
     ("Total", 90, 2, 1, 1, 100, 300, 20),
-    ("due", 40, 2, 1, 1, 160, 300, 20),         # low-confidence word
+    ("due", 40, 2, 1, 1, 160, 300, 20),  # low-confidence word
     ("now", 85, 2, 1, 1, 210, 300, 20),
     ("noise", 5, 2, 1, 1, 260, 300, 20),
     ("•", 90, 3, 1, 1, 100, 400, 20),
@@ -91,7 +98,11 @@ class TestNative:
         # table cells are not repeated as paragraphs
         assert doc.text.count("Apple") == 1
         # table sits between the bullets and the body lines
-        assert doc.markdown.index("second bullet") < doc.markdown.index("| Name") < doc.markdown.index("Body line 0")
+        assert (
+            doc.markdown.index("second bullet")
+            < doc.markdown.index("| Name")
+            < doc.markdown.index("Body line 0")
+        )
 
     def test_tables_and_headings_can_be_disabled(self, native_pdf, no_tesseract):
         doc = run(native_pdf, extract_tables=False, detect_headings=False)
@@ -107,14 +118,18 @@ class TestNative:
         assert meta.keywords == ["finance", "report", "annual"]
         assert meta.page_count == 1
         assert meta.mime_type == "application/pdf"
-        assert meta.created_at == datetime(2025, 1, 2, 3, 4, 5, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+        assert meta.created_at == datetime(
+            2025, 1, 2, 3, 4, 5, tzinfo=timezone(timedelta(hours=5, minutes=30))
+        )
         assert meta.modified_at == datetime(2025, 2, 3, tzinfo=timezone.utc)
         assert meta.extra["producer"] == "pytest"
         assert meta.extra["toc"] == [{"level": 1, "title": "Annual Report", "page": 1}]
 
     def test_ocr_unavailable_warning(self, native_pdf, no_tesseract):
         assert any("OCR unavailable" in w for w in run(native_pdf).warnings)
-        assert not any("OCR unavailable" in w for w in run(native_pdf, pdf_strategy="native").warnings)
+        assert not any(
+            "OCR unavailable" in w for w in run(native_pdf, pdf_strategy="native").warnings
+        )
 
     def test_stats(self, multipage_pdf, no_tesseract):
         doc = run(multipage_pdf)
@@ -128,7 +143,9 @@ class TestHeadersFooters:
         doc = run(multipage_pdf)
         assert "ACME Corp Confidential" not in doc.text
         assert "of 4" not in doc.text
-        assert [p.text.split(".")[0] for p in doc.pages] == [f"Chapter {i} content" for i in range(1, 5)]
+        assert [p.text.split(".")[0] for p in doc.pages] == [
+            f"Chapter {i} content" for i in range(1, 5)
+        ]
 
     def test_kept_when_disabled(self, multipage_pdf, no_tesseract):
         doc = run(multipage_pdf, remove_headers_footers=False)
@@ -162,7 +179,10 @@ class TestEncrypted:
         ("D:2024", datetime(2024, 1, 1, tzinfo=timezone.utc)),
         ("D:20240315", datetime(2024, 3, 15, tzinfo=timezone.utc)),
         ("D:20240315101112Z", datetime(2024, 3, 15, 10, 11, 12, tzinfo=timezone.utc)),
-        ("D:20240315101112-08'00'", datetime(2024, 3, 15, 10, 11, 12, tzinfo=timezone(-timedelta(hours=8)))),
+        (
+            "D:20240315101112-08'00'",
+            datetime(2024, 3, 15, 10, 11, 12, tzinfo=timezone(-timedelta(hours=8))),
+        ),
         ("20240315", datetime(2024, 3, 15, tzinfo=timezone.utc)),
         ("D:20241399", None),  # invalid month
     ],
@@ -194,7 +214,10 @@ class TestOCR:
         assert all(e.method is OCR and e.bbox for e in page.elements)
 
     def test_ocr_config_passed_through(self, scanned_pdf, fake_tesseract):
-        run(scanned_pdf, ocr={"languages": "eng+hin", "psm": 6, "oem": 1, "dpi": 72, "preprocess": False})
+        run(
+            scanned_pdf,
+            ocr={"languages": "eng+hin", "psm": 6, "oem": 1, "dpi": 72, "preprocess": False},
+        )
         assert fake_tesseract["args"] == ("eng+hin", "--oem 1 --psm 6")
 
     def test_min_word_confidence_drops_words(self, scanned_pdf, fake_tesseract):
@@ -220,7 +243,9 @@ class TestOCR:
         assert any("no LLM client is configured" in w for w in doc.warnings)
 
     def test_ocr_only_strategy_ignores_text_layer(self, native_pdf, fake_tesseract, fake_llm):
-        doc = run(native_pdf, pdf_strategy="ocr_only", llm=LLMConfig(mode="always", client=fake_llm))
+        doc = run(
+            native_pdf, pdf_strategy="ocr_only", llm=LLMConfig(mode="always", client=fake_llm)
+        )
         assert doc.pages[0].method is OCR
         assert doc.pages[0].methods_tried == [OCR]
         assert fake_llm.calls == []  # OCR_ONLY never calls the LLM
@@ -234,7 +259,9 @@ class TestOCR:
 
     def test_image_heavy_page_prefers_richer_ocr(self, native_pdf, fake_tesseract, monkeypatch):
         monkeypatch.setattr(PDFExtractor, "_image_coverage", staticmethod(lambda page: 0.9))
-        fake_tesseract["words"] = [(f"word{i}", 95, 1, 1, i // 10, 10 * i, 50 + 3 * i, 20) for i in range(400)]
+        fake_tesseract["words"] = [
+            (f"word{i}", 95, 1, 1, i // 10, 10 * i, 50 + 3 * i, 20) for i in range(400)
+        ]
         page = run(native_pdf, llm={"mode": "off"}).pages[0]
         assert page.method is OCR
         assert page.metadata["image_coverage"] == 0.9
@@ -254,15 +281,27 @@ class TestOCR:
 
 
 def _ocr_page(n, texts_and_y, height=800.0):
-    els = [text_element(ElementType.PARAGRAPH, t, page_number=n, method=OCR, confidence=0.9,
-                        bbox=BoundingBox(x0=0, y0=y, x1=100, y1=y + 10)) for t, y in texts_and_y]
+    els = [
+        text_element(
+            ElementType.PARAGRAPH,
+            t,
+            page_number=n,
+            method=OCR,
+            confidence=0.9,
+            bbox=BoundingBox(x0=0, y0=y, x1=100, y1=y + 10),
+        )
+        for t, y in texts_and_y
+    ]
     from ragrock.extractors.base import make_page
 
     return make_page(n, els, OCR, 0.9, height=height)
 
 
 def test_strip_ocr_margins():
-    pages = [_ocr_page(n, [("Company Header", 5), (f"Body of page {n}", 400), (str(n), 790)]) for n in range(1, 5)]
+    pages = [
+        _ocr_page(n, [("Company Header", 5), (f"Body of page {n}", 400), (str(n), 790)])
+        for n in range(1, 5)
+    ]
     pages.append(PageResult(page_number=5, method=NATIVE, confidence=1.0, text="native"))
     PDFExtractor._strip_ocr_margins(pages)
     for p in pages[:4]:
@@ -279,8 +318,14 @@ def test_strip_ocr_margins_needs_three_pages():
 
 # -------------------------------------------------------------------- LLM
 def _page(method=OCR, confidence=0.5, text="ocr text here"):
-    return PageResult(page_number=1, method=method, confidence=confidence, text=text, markdown=text,
-                      methods_tried=[NATIVE, method] if method is OCR else [method])
+    return PageResult(
+        page_number=1,
+        method=method,
+        confidence=confidence,
+        text=text,
+        markdown=text,
+        methods_tried=[NATIVE, method] if method is OCR else [method],
+    )
 
 
 @pytest.mark.parametrize(
@@ -330,7 +375,11 @@ class TestLLMRouting:
         assert "agreement_with_previous" not in doc.pages[0].metadata
 
     def test_llm_strategy_sends_every_page(self, multipage_pdf, no_tesseract, fake_llm):
-        doc = run(multipage_pdf, pdf_strategy="llm", llm=LLMConfig(mode="off", client=fake_llm, max_workers=1))
+        doc = run(
+            multipage_pdf,
+            pdf_strategy="llm",
+            llm=LLMConfig(mode="off", client=fake_llm, max_workers=1),
+        )
         assert len(fake_llm.calls) == 4
         assert doc.methods_used == [LLM]
 
@@ -385,8 +434,16 @@ class TestMergeLLM:
         assert "used anyway" in res.warnings[-1]
 
     def test_highest_confidence_selection(self):
-        assert self.merge(_page(confidence=0.95), confidence=0.9, selection="highest_confidence").method is OCR
-        assert self.merge(_page(confidence=0.5), confidence=0.9, selection="highest_confidence").method is LLM
+        assert (
+            self.merge(
+                _page(confidence=0.95), confidence=0.9, selection="highest_confidence"
+            ).method
+            is OCR
+        )
+        assert (
+            self.merge(_page(confidence=0.5), confidence=0.9, selection="highest_confidence").method
+            is LLM
+        )
 
     def test_prefer_llm_selection(self):
         assert self.merge(_page(confidence=0.95), confidence=0.9).method is LLM

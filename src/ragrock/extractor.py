@@ -99,17 +99,23 @@ class DocumentExtractor:
             except Exception:  # noqa: BLE001
                 if not skip_errors:
                     raise
-                logger.exception("failed to extract %r", src if not isinstance(src, bytes) else "<bytes>")
+                logger.exception(
+                    "failed to extract %r", src if not isinstance(src, bytes) else "<bytes>"
+                )
                 return None
 
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             results = list(pool.map(run, sources))
         return [d for d in results if d is not None]
 
-    def extract_directory(self, directory: Union[str, os.PathLike], recursive: bool = True, **kwargs) -> list[Document]:
+    def extract_directory(
+        self, directory: Union[str, os.PathLike], recursive: bool = True, **kwargs
+    ) -> list[Document]:
         root = Path(directory)
         pattern = "**/*" if recursive else "*"
-        files = sorted(p for p in root.glob(pattern) if p.is_file() and p.suffix.lower() in _EXT_MAP)
+        files = sorted(
+            p for p in root.glob(pattern) if p.is_file() and p.suffix.lower() in _EXT_MAP
+        )
         return self.extract_many(files, **kwargs)
 
     # ----------------------------------------------------------------- helpers

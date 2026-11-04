@@ -64,7 +64,9 @@ class XMLExtractor(BaseExtractor):
         else:
             self._node(root, depth=0)
 
-        page = make_page(1, self._elements, ExtractionMethod.NATIVE, 1.0, methods_tried=[ExtractionMethod.NATIVE])
+        page = make_page(
+            1, self._elements, ExtractionMethod.NATIVE, 1.0, methods_tried=[ExtractionMethod.NATIVE]
+        )
         doc = self.build_document(metadata, [page])
         doc.stats.pages_native = 1
         doc.stats.duration_seconds = round(time.perf_counter() - t0, 3)
@@ -121,20 +123,39 @@ class XMLExtractor(BaseExtractor):
             md = f"**{label}:** {txt}" if txt else f"**{label}**"
             if attr_txt:
                 md += f" ({attr_txt})"
-            self._add(text_element(ElementType.PARAGRAPH, plain, markdown=md, page_number=1,
-                                   metadata={"xml_tag": name, "depth": depth}))
+            self._add(
+                text_element(
+                    ElementType.PARAGRAPH,
+                    plain,
+                    markdown=md,
+                    page_number=1,
+                    metadata={"xml_tag": name, "depth": depth},
+                )
+            )
             return
 
         # container element -> heading
         ident = attrs.get("id") or attrs.get("name") or attrs.get("title")
         heading = _humanize(name) + (f" ({ident})" if ident else "")
         level = min(depth + 1, self.MAX_HEADING_DEPTH)
-        self._add(text_element(ElementType.HEADING, heading, level=level, page_number=1,
-                               metadata={"xml_tag": name, "depth": depth, "attributes": attrs}))
+        self._add(
+            text_element(
+                ElementType.HEADING,
+                heading,
+                level=level,
+                page_number=1,
+                metadata={"xml_tag": name, "depth": depth, "attributes": attrs},
+            )
+        )
         rest = {k: v for k, v in attrs.items() if v != ident}
         if rest:
-            self._add(text_element(ElementType.PARAGRAPH, "; ".join(f"{k}: {v}" for k, v in rest.items()),
-                                   page_number=1))
+            self._add(
+                text_element(
+                    ElementType.PARAGRAPH,
+                    "; ".join(f"{k}: {v}" for k, v in rest.items()),
+                    page_number=1,
+                )
+            )
         if (el.text or "").strip():
             self._add(text_element(ElementType.PARAGRAPH, el.text, page_number=1))
 
@@ -144,7 +165,7 @@ class XMLExtractor(BaseExtractor):
             c = children[i]
             # collect a run of same-tag record-like siblings -> table
             j = i
-            while (j < len(children) and children[j].tag == c.tag and self._is_record(children[j])):
+            while j < len(children) and children[j].tag == c.tag and self._is_record(children[j]):
                 j += 1
             if j - i >= self.MIN_TABLE_RECORDS:
                 self._records_table(children[i:j], depth + 1)
@@ -166,21 +187,25 @@ class XMLExtractor(BaseExtractor):
         rows = [[d.get(c, "") for c in cols] for d in dicts]
         tag = _local(records[0].tag)
         tbl = Table(header=header, rows=rows, caption=_humanize(tag), page_number=1)
-        self._add(DocumentElement(
-            type=ElementType.TABLE,
-            text=table_to_text(header, rows),
-            markdown=tbl.markdown,
-            table=tbl,
-            page_number=1,
-            metadata={"xml_tag": tag, "depth": depth, "records": len(rows)},
-        ))
+        self._add(
+            DocumentElement(
+                type=ElementType.TABLE,
+                text=table_to_text(header, rows),
+                markdown=tbl.markdown,
+                table=tbl,
+                page_number=1,
+                metadata={"xml_tag": tag, "depth": depth, "records": len(rows)},
+            )
+        )
 
     def _text_only(self, root) -> None:
         for el in root.iter():
             if not _local(el.tag):
                 continue
             if self._is_leaf(el) or self._is_mixed(el):
-                self._add(text_element(ElementType.PARAGRAPH, "".join(el.itertext()), page_number=1))
+                self._add(
+                    text_element(ElementType.PARAGRAPH, "".join(el.itertext()), page_number=1)
+                )
 
     # ----------------------------------------------------------------- metadata
     @staticmethod
@@ -192,7 +217,9 @@ class XMLExtractor(BaseExtractor):
             title = root.find(".//title")
         if title is not None and (title.text or "").strip() and not md.title:
             md.title = normalize_text(title.text)
-        md.language = root.attrib.get("{http://www.w3.org/XML/1998/namespace}lang") or root.attrib.get("lang")
+        md.language = root.attrib.get(
+            "{http://www.w3.org/XML/1998/namespace}lang"
+        ) or root.attrib.get("lang")
         md.extra["root_tag"] = _local(root.tag)
         if isinstance(root.tag, str) and root.tag.startswith("{"):
             md.extra["namespace"] = root.tag[1:].split("}", 1)[0]

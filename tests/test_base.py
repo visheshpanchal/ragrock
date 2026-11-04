@@ -19,34 +19,44 @@ def types_of(elements):
 
 class TestMarkdownToElements:
     def test_structure(self):
-        md = "\n".join([
-            "# Title",
-            "Para line one",
-            "line two",
-            "",
-            "## Sub",
-            "- bullet",
-            "  - nested",
-            "1. numbered",
-            "",
-            "> a quote",
-            "",
-            "[Figure: a chart]",
-            "",
-            "```python",
-            "x = 1",
-            "```",
-            "| A | B |",
-            "|---|:---:|",
-            "| 1 | 2 \\| 3 |",
-            "| 4 | 5 |",
-            "tail",
-        ])
+        md = "\n".join(
+            [
+                "# Title",
+                "Para line one",
+                "line two",
+                "",
+                "## Sub",
+                "- bullet",
+                "  - nested",
+                "1. numbered",
+                "",
+                "> a quote",
+                "",
+                "[Figure: a chart]",
+                "",
+                "```python",
+                "x = 1",
+                "```",
+                "| A | B |",
+                "|---|:---:|",
+                "| 1 | 2 \\| 3 |",
+                "| 4 | 5 |",
+                "tail",
+            ]
+        )
         els = markdown_to_elements(md, 3, LLM, 0.9)
         assert types_of(els) == [
-            ElementType.HEADING, ElementType.PARAGRAPH, ElementType.HEADING,
-            ElementType.LIST_ITEM, ElementType.LIST_ITEM, ElementType.LIST_ITEM,
-            ElementType.QUOTE, ElementType.IMAGE, ElementType.CODE, ElementType.TABLE, ElementType.PARAGRAPH,
+            ElementType.HEADING,
+            ElementType.PARAGRAPH,
+            ElementType.HEADING,
+            ElementType.LIST_ITEM,
+            ElementType.LIST_ITEM,
+            ElementType.LIST_ITEM,
+            ElementType.QUOTE,
+            ElementType.IMAGE,
+            ElementType.CODE,
+            ElementType.TABLE,
+            ElementType.PARAGRAPH,
         ]
         assert all(e.page_number == 3 and e.method is LLM and e.confidence == 0.9 for e in els)
 
@@ -96,7 +106,9 @@ class TestTextElement:
         assert el.markdown == "```\n  indented\n    more\n```"
 
     def test_explicit_markdown_and_kwargs(self):
-        el = text_element(ElementType.PARAGRAPH, "x", markdown="**x**", page_number=4, confidence=0.5)
+        el = text_element(
+            ElementType.PARAGRAPH, "x", markdown="**x**", page_number=4, confidence=0.5
+        )
         assert (el.markdown, el.page_number, el.confidence) == ("**x**", 4, 0.5)
 
 
@@ -127,9 +139,16 @@ class _Dummy(BaseExtractor):
 
 class TestBuildDocument:
     def _pages(self):
-        p1 = make_page(1, [text_element(ElementType.PARAGRAPH, "a" * 30)], ExtractionMethod.NATIVE, 1.0)
-        p2 = make_page(2, [text_element(ElementType.PARAGRAPH, "b" * 10)], ExtractionMethod.OCR, 0.5,
-                       warnings=["blurry"])
+        p1 = make_page(
+            1, [text_element(ElementType.PARAGRAPH, "a" * 30)], ExtractionMethod.NATIVE, 1.0
+        )
+        p2 = make_page(
+            2,
+            [text_element(ElementType.PARAGRAPH, "b" * 10)],
+            ExtractionMethod.OCR,
+            0.5,
+            warnings=["blurry"],
+        )
         return [p1, p2]
 
     def test_merges_pages(self):

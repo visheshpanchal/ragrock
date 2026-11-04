@@ -10,8 +10,14 @@ from ragrock.extractors.base import BaseExtractor
 class TestDetectType:
     @pytest.mark.parametrize(
         "name,expected",
-        [("a.PDF", FileType.PDF), ("a.docx", FileType.DOCX), ("a.docm", FileType.DOCX),
-         ("a.htm", FileType.HTML), ("a.xhtml", FileType.HTML), ("a.xml", FileType.XML)],
+        [
+            ("a.PDF", FileType.PDF),
+            ("a.docx", FileType.DOCX),
+            ("a.docm", FileType.DOCX),
+            ("a.htm", FileType.HTML),
+            ("a.xhtml", FileType.HTML),
+            ("a.xml", FileType.XML),
+        ],
     )
     def test_by_extension(self, name, expected):
         assert DocumentExtractor.detect_type(b"", name) is expected
@@ -71,7 +77,9 @@ class TestSources:
             extractor.extract(12345)
 
     def test_explicit_file_type_and_extra_metadata(self, extractor, html_bytes):
-        doc = extractor.extract(html_bytes, file_type="html", file_name="wrong.xml", extra_metadata={"tenant": "acme"})
+        doc = extractor.extract(
+            html_bytes, file_type="html", file_name="wrong.xml", extra_metadata={"tenant": "acme"}
+        )
         assert doc.metadata.file_type is FileType.HTML  # explicit type beats the extension
         assert doc.metadata.extra["tenant"] == "acme"
 
@@ -79,14 +87,18 @@ class TestSources:
 def test_register_custom_extractor(extractor, xml_bytes):
     class Upper(BaseExtractor):
         def extract(self, data, metadata):
-            return Document(text=data.decode().upper(), markdown="", metadata=metadata, confidence=1.0)
+            return Document(
+                text=data.decode().upper(), markdown="", metadata=metadata, confidence=1.0
+            )
 
     extractor.register(FileType.XML, Upper())
     assert extractor.extract(b"<a>hi</a>").text == "<A>HI</A>"
 
 
 class TestBatch:
-    def test_extract_many_preserves_order_and_skips_errors(self, extractor, html_bytes, xml_bytes, caplog):
+    def test_extract_many_preserves_order_and_skips_errors(
+        self, extractor, html_bytes, xml_bytes, caplog
+    ):
         with caplog.at_level(logging.ERROR, logger="ragrock"):
             docs = extractor.extract_many([html_bytes, b"not a document", xml_bytes], max_workers=2)
         assert [d.metadata.file_type for d in docs] == [FileType.HTML, FileType.XML]
@@ -105,5 +117,7 @@ class TestBatch:
 
         names = [d.metadata.file_name for d in extractor.extract_directory(tmp_path)]
         assert names == ["a.xml", "b.html", "c.docx"]
-        flat = [d.metadata.file_name for d in extractor.extract_directory(tmp_path, recursive=False)]
+        flat = [
+            d.metadata.file_name for d in extractor.extract_directory(tmp_path, recursive=False)
+        ]
         assert flat == ["a.xml", "b.html"]

@@ -44,7 +44,9 @@ class DOCXExtractor(BaseExtractor):
             if el:
                 elements.append(el)
 
-        page = make_page(1, elements, ExtractionMethod.NATIVE, 1.0, methods_tried=[ExtractionMethod.NATIVE])
+        page = make_page(
+            1, elements, ExtractionMethod.NATIVE, 1.0, methods_tried=[ExtractionMethod.NATIVE]
+        )
         image_count = len(d.inline_shapes)
         doc = self.build_document(metadata, [page])
         if image_count:
@@ -61,7 +63,9 @@ class DOCXExtractor(BaseExtractor):
             return None
         style = (p.style.name if p.style is not None else "") or ""
         sl = style.lower()
-        common = dict(page_number=1, method=ExtractionMethod.NATIVE, confidence=1.0, metadata={"style": style})
+        common = dict(
+            page_number=1, method=ExtractionMethod.NATIVE, confidence=1.0, metadata={"style": style}
+        )
 
         if sl == "title":
             return text_element(ElementType.TITLE, plain, level=1, **common)
@@ -79,8 +83,13 @@ class DOCXExtractor(BaseExtractor):
             ilvl, ordered = num if num is not None else (0, "number" in sl)
             marker = "1." if ordered else "-"
             common["metadata"]["ordered"] = ordered
-            return text_element(ElementType.LIST_ITEM, plain, markdown=f"{'  ' * ilvl}{marker} {inline}",
-                                level=ilvl, **common)
+            return text_element(
+                ElementType.LIST_ITEM,
+                plain,
+                markdown=f"{'  ' * ilvl}{marker} {inline}",
+                level=ilvl,
+                **common,
+            )
         if "quote" in sl:
             return text_element(ElementType.QUOTE, plain, **common)
         if "code" in sl or "preformatted" in sl or "macro" in sl:
@@ -103,7 +112,7 @@ class DOCXExtractor(BaseExtractor):
             if not txt:
                 continue
             lead = txt[: len(txt) - len(txt.lstrip())]
-            trail = txt[len(txt.rstrip()):]
+            trail = txt[len(txt.rstrip()) :]
             core = txt.strip()
             if core:
                 if item.bold and item.italic:
@@ -153,7 +162,9 @@ class DOCXExtractor(BaseExtractor):
             levels = {}
             for lvl in an.findall(f"{_W}lvl"):
                 fmt = lvl.find(f"{_W}numFmt")
-                levels[int(lvl.get(f"{_W}ilvl", 0))] = fmt.get(f"{_W}val") if fmt is not None else "bullet"
+                levels[int(lvl.get(f"{_W}ilvl", 0))] = (
+                    fmt.get(f"{_W}val") if fmt is not None else "bullet"
+                )
             abstract[aid] = levels
         out: dict[tuple[int, int], str] = {}
         for num in numbering.findall(f"{_W}num"):
@@ -172,7 +183,11 @@ class DOCXExtractor(BaseExtractor):
             cells, prev = [], None
             for cell in row.cells:
                 # merged cells are returned repeatedly; keep text once
-                txt = "" if prev is not None and cell._tc is prev else normalize_text(cell.text).replace("\n", " ")
+                txt = (
+                    ""
+                    if prev is not None and cell._tc is prev
+                    else normalize_text(cell.text).replace("\n", " ")
+                )
                 cells.append(txt)
                 prev = cell._tc
             if any(cells):
@@ -204,5 +219,9 @@ class DOCXExtractor(BaseExtractor):
         md.created_at = cp.created
         md.modified_at = cp.modified
         md.page_count = 1
-        extra = {"last_modified_by": cp.last_modified_by, "revision": cp.revision, "category": cp.category}
+        extra = {
+            "last_modified_by": cp.last_modified_by,
+            "revision": cp.revision,
+            "category": cp.category,
+        }
         md.extra.update({k: v for k, v in extra.items() if v})

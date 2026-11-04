@@ -18,9 +18,40 @@ from ..utils import normalize_text, table_to_text
 from .base import BaseExtractor, make_page, text_element
 
 _BLOCK_TAGS = {
-    "p", "div", "section", "article", "main", "header", "footer", "aside", "nav", "ul", "ol", "li",
-    "table", "pre", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "figure", "figcaption",
-    "dl", "dt", "dd", "details", "summary", "address", "body", "form", "fieldset", "center",
+    "p",
+    "div",
+    "section",
+    "article",
+    "main",
+    "header",
+    "footer",
+    "aside",
+    "nav",
+    "ul",
+    "ol",
+    "li",
+    "table",
+    "pre",
+    "blockquote",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "hr",
+    "figure",
+    "figcaption",
+    "dl",
+    "dt",
+    "dd",
+    "details",
+    "summary",
+    "address",
+    "body",
+    "form",
+    "fieldset",
+    "center",
 }
 _INLINE_WS = re.compile(r"[ \t\r\n ]+")
 
@@ -37,14 +68,18 @@ class HTMLExtractor(BaseExtractor):
             c.extract()
         for tag in soup.find_all(self.config.html_remove_tags):
             tag.decompose()
-        for tag in soup.select('[hidden], [aria-hidden="true"], [style*="display:none"], [style*="display: none"]'):
+        for tag in soup.select(
+            '[hidden], [aria-hidden="true"], [style*="display:none"], [style*="display: none"]'
+        ):
             tag.decompose()
 
         root = soup.find("main") or soup.find("article") or soup.body or soup
         self._elements: list[DocumentElement] = []
         self._walk(root, list_depth=-1)
 
-        page = make_page(1, self._elements, ExtractionMethod.NATIVE, 1.0, methods_tried=[ExtractionMethod.NATIVE])
+        page = make_page(
+            1, self._elements, ExtractionMethod.NATIVE, 1.0, methods_tried=[ExtractionMethod.NATIVE]
+        )
         doc = self.build_document(metadata, [page])
         doc.stats.pages_native = 1
         doc.stats.duration_seconds = round(time.perf_counter() - t0, 3)
@@ -66,7 +101,11 @@ class HTMLExtractor(BaseExtractor):
                 txt = self._inline_text_nodes(inline_buf)
                 inline_buf.clear()
                 if txt.strip():
-                    self._add(text_element(ElementType.PARAGRAPH, txt, markdown=normalize_text(md), page_number=1))
+                    self._add(
+                        text_element(
+                            ElementType.PARAGRAPH, txt, markdown=normalize_text(md), page_number=1
+                        )
+                    )
 
         for child in node.children:
             if isinstance(child, NavigableString):
@@ -99,8 +138,14 @@ class HTMLExtractor(BaseExtractor):
                     for cls in code_tag.get("class", []):
                         if cls.startswith(("language-", "lang-")):
                             lang = cls.split("-", 1)[1]
-                self._add(text_element(ElementType.CODE, code, markdown=f"```{lang}\n{code.strip(chr(10))}\n```",
-                                       page_number=1))
+                self._add(
+                    text_element(
+                        ElementType.CODE,
+                        code,
+                        markdown=f"```{lang}\n{code.strip(chr(10))}\n```",
+                        page_number=1,
+                    )
+                )
             elif name == "blockquote" and not self._has_block_child(child, exclude={"p"}):
                 paras = child.find_all("p") or [child]
                 txt = "\n".join(self._inline_text_nodes([p]) for p in paras)
@@ -109,14 +154,32 @@ class HTMLExtractor(BaseExtractor):
                 continue
             elif name in ("dt",):
                 txt = self._inline_text_nodes([child])
-                self._add(text_element(ElementType.PARAGRAPH, txt, markdown=f"**{normalize_text(txt)}**", page_number=1))
+                self._add(
+                    text_element(
+                        ElementType.PARAGRAPH,
+                        txt,
+                        markdown=f"**{normalize_text(txt)}**",
+                        page_number=1,
+                    )
+                )
             elif name == "figcaption":
                 txt = self._inline_text_nodes([child])
-                self._add(text_element(ElementType.PARAGRAPH, txt, markdown=f"*{normalize_text(txt)}*", page_number=1))
+                self._add(
+                    text_element(
+                        ElementType.PARAGRAPH,
+                        txt,
+                        markdown=f"*{normalize_text(txt)}*",
+                        page_number=1,
+                    )
+                )
             elif name == "p" and not self._has_block_child(child):
                 md = self._inline_md_nodes([child])
                 txt = self._inline_text_nodes([child])
-                self._add(text_element(ElementType.PARAGRAPH, txt, markdown=normalize_text(md), page_number=1))
+                self._add(
+                    text_element(
+                        ElementType.PARAGRAPH, txt, markdown=normalize_text(md), page_number=1
+                    )
+                )
             else:
                 self._walk(child, list_depth)
         flush()
@@ -125,7 +188,10 @@ class HTMLExtractor(BaseExtractor):
     def _has_block_child(tag, exclude: frozenset | set = frozenset()) -> bool:
         from bs4 import Tag
 
-        return any(isinstance(d, Tag) and d.name in _BLOCK_TAGS and d.name not in exclude for d in tag.descendants)
+        return any(
+            isinstance(d, Tag) and d.name in _BLOCK_TAGS and d.name not in exclude
+            for d in tag.descendants
+        )
 
     # -------------------------------------------------------------------- inline
     _BR = "\x00BR\x00"
@@ -170,7 +236,11 @@ class HTMLExtractor(BaseExtractor):
                 out.append(f" *{core}* ")
             elif name == "code":
                 out.append(f" `{core}` ")
-            elif name == "a" and self.config.html_keep_links and n.get("href", "").startswith(("http", "/", "mailto")):
+            elif (
+                name == "a"
+                and self.config.html_keep_links
+                and n.get("href", "").startswith(("http", "/", "mailto"))
+            ):
                 out.append(f" [{core}]({n['href']}) ")
             elif name in ("sup",):
                 out.append(f"^{core}")
@@ -184,8 +254,15 @@ class HTMLExtractor(BaseExtractor):
     def _image(self, img) -> None:
         alt = (img.get("alt") or "").strip()
         if alt:
-            self._add(text_element(ElementType.IMAGE, alt, markdown=f"[Image: {alt}]", page_number=1,
-                                   metadata={"src": img.get("src")}))
+            self._add(
+                text_element(
+                    ElementType.IMAGE,
+                    alt,
+                    markdown=f"[Image: {alt}]",
+                    page_number=1,
+                    metadata={"src": img.get("src")},
+                )
+            )
 
     def _list(self, lst, depth: int, ordered: bool) -> None:
         from bs4 import Tag
@@ -198,8 +275,16 @@ class HTMLExtractor(BaseExtractor):
             md = normalize_text(self._inline_md_nodes(own)).replace("\n", " ")
             if txt:
                 marker = f"{idx}." if ordered else "-"
-                self._add(text_element(ElementType.LIST_ITEM, txt, markdown=f"{'  ' * depth}{marker} {md}",
-                                       level=depth, page_number=1, metadata={"ordered": ordered}))
+                self._add(
+                    text_element(
+                        ElementType.LIST_ITEM,
+                        txt,
+                        markdown=f"{'  ' * depth}{marker} {md}",
+                        level=depth,
+                        page_number=1,
+                        metadata={"ordered": ordered},
+                    )
+                )
             idx += 1
             for sub in nested:
                 self._list(sub, depth + 1, ordered=sub.name == "ol")
@@ -231,15 +316,24 @@ class HTMLExtractor(BaseExtractor):
             header, rows = rows[0], rows[1:]
         tbl = Table(header=header, rows=rows, caption=cap_txt, page_number=1)
         md = (f"*{cap_txt}*\n\n" if cap_txt else "") + tbl.markdown
-        self._add(DocumentElement(type=ElementType.TABLE, text=table_to_text(header, rows), markdown=md,
-                                  table=tbl, page_number=1))
+        self._add(
+            DocumentElement(
+                type=ElementType.TABLE,
+                text=table_to_text(header, rows),
+                markdown=md,
+                table=tbl,
+                page_number=1,
+            )
+        )
 
     # ------------------------------------------------------------------ metadata
     @staticmethod
     def _fill_metadata(soup, md: DocumentMetadata) -> None:
         def meta(*names: str) -> Optional[str]:
             for n in names:
-                tag = soup.find("meta", attrs={"name": n}) or soup.find("meta", attrs={"property": n})
+                tag = soup.find("meta", attrs={"name": n}) or soup.find(
+                    "meta", attrs={"property": n}
+                )
                 if tag and tag.get("content"):
                     return tag["content"].strip()
             return None

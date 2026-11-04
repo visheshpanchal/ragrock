@@ -34,7 +34,10 @@ def test_records_become_table(doc):
     (tbl,) = doc.tables
     assert tbl.caption == "Book"
     assert tbl.header == ["Id", "Author", "Title", "Price", "Genre"]
-    assert tbl.rows == [["b1", "Gambardella", "XML Guide", "44.95", ""], ["b2", "Ralls", "Midnight Rain", "5.95", "Fantasy"]]
+    assert tbl.rows == [
+        ["b1", "Gambardella", "XML Guide", "44.95", ""],
+        ["b2", "Ralls", "Midnight Rain", "5.95", "Fantasy"],
+    ]
     el = next(e for e in doc.elements if e.type is ElementType.TABLE)
     assert el.metadata["records"] == 2
 
@@ -108,7 +111,12 @@ def test_deep_nesting_caps_heading_level():
 
 @pytest.mark.parametrize(
     "name,expected",
-    [("first_name", "First name"), ("pub-date", "Pub date"), ("bookTitle", "book Title"), ("ID", "ID")],
+    [
+        ("first_name", "First name"),
+        ("pub-date", "Pub date"),
+        ("bookTitle", "book Title"),
+        ("ID", "ID"),
+    ],
 )
 def test_humanize(name, expected):
     assert _humanize(name) == expected

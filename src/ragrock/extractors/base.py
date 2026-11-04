@@ -17,7 +17,13 @@ from ..models import (
     PageResult,
     Table,
 )
-from ..utils import join_blocks, markdown_to_text, normalize_text, table_to_text, weighted_confidence
+from ..utils import (
+    join_blocks,
+    markdown_to_text,
+    normalize_text,
+    table_to_text,
+    weighted_confidence,
+)
 
 logger = logging.getLogger("ragrock")
 
@@ -58,7 +64,9 @@ class BaseExtractor(ABC):
             pages=pages,
             elements=elements,
             tables=tables,
-            confidence=weighted_confidence((p.confidence, len(p.text)) for p in pages) if pages else 0.0,
+            confidence=weighted_confidence((p.confidence, len(p.text)) for p in pages)
+            if pages
+            else 0.0,
             methods_used=methods,
             warnings=list(warnings or []),
         )
@@ -162,7 +170,9 @@ def markdown_to_elements(
             i += 1
             code = "\n".join(block)
             elements.append(
-                DocumentElement(type=ElementType.CODE, text="\n".join(block[1:-1]), markdown=code, **common)
+                DocumentElement(
+                    type=ElementType.CODE, text="\n".join(block[1:-1]), markdown=code, **common
+                )
             )
             continue
         m = _HEADING_RE.match(stripped)
@@ -180,7 +190,11 @@ def markdown_to_elements(
             )
             i += 1
             continue
-        if stripped.startswith("|") and i + 1 < len(lines) and _TABLE_SEP_RE.match(lines[i + 1].strip()):
+        if (
+            stripped.startswith("|")
+            and i + 1 < len(lines)
+            and _TABLE_SEP_RE.match(lines[i + 1].strip())
+        ):
             flush_para()
             header = _split_row(stripped)
             rows = []

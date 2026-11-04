@@ -20,9 +20,12 @@ PNG = b"\x89PNG fake"
 
 class TestParseLLMOutput:
     def test_extracts_confidence_and_strips_tag(self):
-        res = parse_llm_output("# Title\n\nBody\n<<CONFIDENCE: 0.87>>", model="m", in_tok=3, out_tok=4)
-        assert res == LLMResult(markdown="# Title\n\nBody", confidence=0.87, model="m", input_tokens=3,
-                                output_tokens=4)
+        res = parse_llm_output(
+            "# Title\n\nBody\n<<CONFIDENCE: 0.87>>", model="m", in_tok=3, out_tok=4
+        )
+        assert res == LLMResult(
+            markdown="# Title\n\nBody", confidence=0.87, model="m", input_tokens=3, output_tokens=4
+        )
 
     def test_confidence_tag_is_case_and_space_insensitive(self):
         assert parse_llm_output("x << confidence : 1 >>").confidence == 1.0
@@ -75,8 +78,11 @@ def fake_anthropic(monkeypatch):
         def create(self, **kw):
             calls["create"] = kw
             return SimpleNamespace(
-                content=[SimpleNamespace(type="text", text="# Page\n"), SimpleNamespace(type="tool_use"),
-                         SimpleNamespace(type="text", text="body\n<<CONFIDENCE: 0.95>>")],
+                content=[
+                    SimpleNamespace(type="text", text="# Page\n"),
+                    SimpleNamespace(type="tool_use"),
+                    SimpleNamespace(type="text", text="body\n<<CONFIDENCE: 0.95>>"),
+                ],
                 usage=SimpleNamespace(input_tokens=100, output_tokens=20),
             )
 
@@ -114,8 +120,10 @@ def fake_openai(monkeypatch):
         def create(self, **kw):
             calls["create"] = kw
             msg = SimpleNamespace(content=calls.get("reply", "text\n<<CONFIDENCE: 0.6>>"))
-            return SimpleNamespace(choices=[SimpleNamespace(message=msg)], usage=calls.get(
-                "usage", SimpleNamespace(prompt_tokens=7, completion_tokens=8)))
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=msg)],
+                usage=calls.get("usage", SimpleNamespace(prompt_tokens=7, completion_tokens=8)),
+            )
 
     class OpenAI:
         def __init__(self, **kw):
@@ -134,7 +142,12 @@ def test_openai_client(fake_openai):
     image, text = fake_openai["create"]["messages"][0]["content"]
     assert image["image_url"]["url"] == "data:image/png;base64," + base64.b64encode(PNG).decode()
     assert text["text"] == "prompt"
-    assert (res.markdown, res.confidence, res.input_tokens, res.output_tokens) == ("text", 0.6, 7, 8)
+    assert (res.markdown, res.confidence, res.input_tokens, res.output_tokens) == (
+        "text",
+        0.6,
+        7,
+        8,
+    )
 
 
 def test_openai_client_handles_missing_content_and_usage(fake_openai):

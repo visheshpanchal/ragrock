@@ -57,7 +57,7 @@ def detect_list_item(text: str) -> tuple[bool, bool, str]:
     """Return (is_list_item, ordered, text_without_marker)."""
     m = _BULLET_RE.match(text)
     if m:
-        return True, False, text[m.end():].strip()
+        return True, False, text[m.end() :].strip()
     m = _NUMBERED_RE.match(text)
     if m and len(text) > len(m.group(0)) + 1:
         return True, True, text  # keep the original number

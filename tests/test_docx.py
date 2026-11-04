@@ -28,7 +28,10 @@ def test_metadata(doc):
 def test_headings(doc):
     (title,) = by_type(doc, ElementType.TITLE)
     assert title.markdown == "# Leave Policy"
-    assert [(h.level, h.text) for h in by_type(doc, ElementType.HEADING)] == [(2, "Version two"), (1, "Scope")]
+    assert [(h.level, h.text) for h in by_type(doc, ElementType.HEADING)] == [
+        (2, "Version two"),
+        (1, "Scope"),
+    ]
     assert title.metadata["style"] == "Title"
 
 
@@ -61,7 +64,14 @@ def test_tables(doc):
 
 def test_body_order(doc):
     md = doc.markdown
-    order = ["# Leave Policy", "# Scope", "- Bullet one", "> Be kind.", "| Type | Days |", "lonely row"]
+    order = [
+        "# Leave Policy",
+        "# Scope",
+        "- Bullet one",
+        "> Be kind.",
+        "| Type | Days |",
+        "lonely row",
+    ]
     assert [md.index(s) for s in order] == sorted(md.index(s) for s in order)
 
 
@@ -96,8 +106,8 @@ def test_code_style_and_hyperlinks():
     import docx
     from docx.enum.style import WD_STYLE_TYPE
     from docx.opc.constants import RELATIONSHIP_TYPE as RT
-    from docx.oxml.ns import qn
     from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
 
     d = docx.Document()
     d.styles.add_style("Code Block", WD_STYLE_TYPE.PARAGRAPH)
@@ -120,7 +130,9 @@ def test_code_style_and_hyperlinks():
     assert code.text == "    indented()"
     assert "See the site" in plain.markdown
 
-    linked = DocumentExtractor(ExtractionConfig(html_keep_links=True)).extract(data, file_type="docx")
+    linked = DocumentExtractor(ExtractionConfig(html_keep_links=True)).extract(
+        data, file_type="docx"
+    )
     assert "See [the site](https://example.com)" in linked.markdown
 
 

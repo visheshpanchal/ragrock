@@ -32,7 +32,13 @@ from ..models import (
     PageResult,
     Table,
 )
-from ..utils import detect_list_item, normalize_text, table_to_text, text_similarity, weighted_confidence
+from ..utils import (
+    detect_list_item,
+    normalize_text,
+    table_to_text,
+    text_similarity,
+    weighted_confidence,
+)
 from .base import BaseExtractor, logger, make_page, markdown_to_elements, text_element
 
 _PAGE_NUM_RE = re.compile(r"^(page\s*)?\d{1,4}(\s*(of|/)\s*\d{1,4})?$", re.I)
@@ -42,10 +48,14 @@ _MARGIN = 0.08  # top/bottom fraction of the page considered header/footer zone
 def _parse_pdf_date(value: Optional[str]) -> Optional[datetime]:
     if not value:
         return None
-    m = re.match(r"D?:?(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?([Zz+\-])?(\d{2})?'?(\d{2})?", value)
+    m = re.match(
+        r"D?:?(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?([Zz+\-])?(\d{2})?'?(\d{2})?", value
+    )
     if not m:
         return None
-    y, mo, d, h, mi, s = (int(g) if g else dflt for g, dflt in zip(m.groups()[:6], (0, 1, 1, 0, 0, 0)))
+    y, mo, d, h, mi, s = (
+        int(g) if g else dflt for g, dflt in zip(m.groups()[:6], (0, 1, 1, 0, 0, 0))
+    )
     tz = timezone.utc
     if m.group(7) in ("+", "-") and m.group(8):
         off = timedelta(hours=int(m.group(8)), minutes=int(m.group(9) or 0))
@@ -84,7 +94,9 @@ class PDFExtractor(BaseExtractor):
 
         self._ocr_ok, ocr_err = self._check_ocr()
         if not self._ocr_ok and cfg.pdf_strategy != PDFStrategy.NATIVE:
-            warnings.append(f"OCR unavailable ({ocr_err}); scanned pages fall back to LLM or stay empty")
+            warnings.append(
+                f"OCR unavailable ({ocr_err}); scanned pages fall back to LLM or stay empty"
+            )
 
         body_size, heading_levels = self._font_stats(pdf) if cfg.detect_headings else (None, {})
         repeated = self._repeated_margin_lines(pdf) if cfg.remove_headers_footers else set()
@@ -118,9 +130,7 @@ class PDFExtractor(BaseExtractor):
         return doc
 
     # ================================================================ per page
-    def _process_page(
-        self, page, body_size, heading_levels, repeated
-    ) -> tuple[PageResult, bool]:
+    def _process_page(self, page, body_size, heading_levels, repeated) -> tuple[PageResult, bool]:
         """Return (best non-LLM page result, page_looks_scanned)."""
         cfg = self.config
         pno = page.number + 1
@@ -130,7 +140,14 @@ class PDFExtractor(BaseExtractor):
         scanned = False
         if cfg.pdf_strategy in (PDFStrategy.AUTO, PDFStrategy.NATIVE, PDFStrategy.LLM):
             elems = self._native_elements(page, body_size, heading_levels, repeated)
-            native = make_page(pno, elems, ExtractionMethod.NATIVE, 1.0, methods_tried=[ExtractionMethod.NATIVE], **dims)
+            native = make_page(
+                pno,
+                elems,
+                ExtractionMethod.NATIVE,
+                1.0,
+                methods_tried=[ExtractionMethod.NATIVE],
+                **dims,
+            )
             if cfg.pdf_strategy == PDFStrategy.NATIVE:
                 return native, False
             coverage = self._image_coverage(page)
@@ -184,7 +201,10 @@ class PDFExtractor(BaseExtractor):
             return False
         if not pr.text.strip():
             return True
-        return pr.method == ExtractionMethod.OCR and pr.confidence < self.config.llm.confidence_threshold
+        return (
+            pr.method == ExtractionMethod.OCR
+            and pr.confidence < self.config.llm.confidence_threshold
+        )
 
     # ============================================================ native text
     def _native_elements(self, page, body_size, heading_levels, repeated) -> list[DocumentElement]:
@@ -239,7 +259,9 @@ class PDFExtractor(BaseExtractor):
                     continue
                 text = "".join(s["text"] for s in ln["spans"]).strip()
                 y0, y1 = ln["bbox"][1], ln["bbox"][3]
-                in_margin = cfg.remove_headers_footers and (y1 < h * _MARGIN or y0 > h * (1 - _MARGIN))
+                in_margin = cfg.remove_headers_footers and (
+                    y1 < h * _MARGIN or y0 > h * (1 - _MARGIN)
+                )
                 if in_margin and (_margin_key(text) in repeated or _PAGE_NUM_RE.match(text)):
                     continue
                 sizes = Counter()
@@ -249,7 +271,10 @@ class PDFExtractor(BaseExtractor):
                 lines.append((text, sizes.most_common(1)[0][0], bold, round((y0 + y1) / 2)))
             if not lines:
                 continue
-            items.extend((brect.y0, el) for el in self._block_to_elements(lines, brect, pno, body_size, heading_levels))
+            items.extend(
+                (brect.y0, el)
+                for el in self._block_to_elements(lines, brect, pno, body_size, heading_levels)
+            )
 
         # Insert tables at their vertical position, keeping text block order otherwise.
         result: list[DocumentElement] = []
@@ -261,7 +286,9 @@ class PDFExtractor(BaseExtractor):
         result.extend(t[1] for t in pending)
         return result
 
-    def _block_to_elements(self, lines, rect, pno, body_size, heading_levels) -> list[DocumentElement]:
+    def _block_to_elements(
+        self, lines, rect, pno, body_size, heading_levels
+    ) -> list[DocumentElement]:
         bbox = BoundingBox(x0=rect.x0, y0=rect.y0, x1=rect.x1, y1=rect.y1)
         common = dict(page_number=pno, bbox=bbox, method=ExtractionMethod.NATIVE, confidence=1.0)
         full = normalize_text("\n".join(ln[0] for ln in lines)).replace("\n", " ")
@@ -269,16 +296,28 @@ class PDFExtractor(BaseExtractor):
         side_by_side = len({ln[3] for ln in lines}) < len(lines)
 
         # ---- heading?
-        if (self.config.detect_headings and body_size and not side_by_side
-                and len(full) <= 200 and len(lines) <= 3):
+        if (
+            self.config.detect_headings
+            and body_size
+            and not side_by_side
+            and len(full) <= 200
+            and len(lines) <= 3
+        ):
             size = Counter(ln[1] for ln in lines).most_common(1)[0][0]
             level = heading_levels.get(size)
             all_bold = all(ln[2] for ln in lines)
-            if level is None and all_bold and len(full) <= 120 and not full.endswith((".", ":", ";", ",")):
+            if (
+                level is None
+                and all_bold
+                and len(full) <= 120
+                and not full.endswith((".", ":", ";", ","))
+            ):
                 if abs(size - body_size) <= 0.5 and not detect_list_item(full)[0]:
                     level = min(len(set(heading_levels.values())) + 1, 6)
             tokens = full.split()
-            mostly_numeric = sum(bool(re.fullmatch(r"[\d.,%$()\-]+", t)) for t in tokens) * 2 >= len(tokens)
+            mostly_numeric = sum(
+                bool(re.fullmatch(r"[\d.,%$()\-]+", t)) for t in tokens
+            ) * 2 >= len(tokens)
             if level is not None and re.search(r"[A-Za-z]", full) and not mostly_numeric:
                 el = text_element(ElementType.HEADING, full, level=level, **common)
                 return [el] if el else []
@@ -296,8 +335,14 @@ class PDFExtractor(BaseExtractor):
             if buf_is_list:
                 is_l, ordered, stripped = detect_list_item(text)
                 md = stripped if ordered else f"- {stripped}"
-                el = text_element(ElementType.LIST_ITEM, stripped, markdown=md, level=0,
-                                  metadata={"ordered": ordered}, **common)
+                el = text_element(
+                    ElementType.LIST_ITEM,
+                    stripped,
+                    markdown=md,
+                    level=0,
+                    metadata={"ordered": ordered},
+                    **common,
+                )
             else:
                 el = text_element(ElementType.PARAGRAPH, text, **common)
             if el:
@@ -409,7 +454,14 @@ class PDFExtractor(BaseExtractor):
                 low_words += 1
             heights.append(d["height"][i])
             paras[(d["block_num"][i], d["par_num"][i])][d["line_num"][i]].append(
-                dict(text=word, conf=c, l=d["left"][i], t=d["top"][i], w=d["width"][i], h=d["height"][i])
+                dict(
+                    text=word,
+                    conf=c,
+                    l=d["left"][i],
+                    t=d["top"][i],
+                    w=d["width"][i],
+                    h=d["height"][i],
+                )
             )
 
         med_h = statistics.median(heights) if heights else 0
@@ -426,7 +478,10 @@ class PDFExtractor(BaseExtractor):
                 bbox=BoundingBox(x0=x0, y0=y0, x1=x1, y1=y1),
                 method=ExtractionMethod.OCR,
                 confidence=conf,
-                metadata={"word_count": len(words), "min_word_confidence": round(min(w["conf"] for w in words), 4)},
+                metadata={
+                    "word_count": len(words),
+                    "min_word_confidence": round(min(w["conf"] for w in words), 4),
+                },
             )
             # list detection line by line
             buf: list[str] = []
@@ -439,8 +494,13 @@ class PDFExtractor(BaseExtractor):
                 t = normalize_text("\n".join(buf)).replace("\n", " ")
                 if buf_list:
                     _, ordered, stripped = detect_list_item(t)
-                    el = text_element(ElementType.LIST_ITEM, stripped, markdown=stripped if ordered else f"- {stripped}",
-                                      level=0, **common)
+                    el = text_element(
+                        ElementType.LIST_ITEM,
+                        stripped,
+                        markdown=stripped if ordered else f"- {stripped}",
+                        level=0,
+                        **common,
+                    )
                 else:
                     el = text_element(ElementType.PARAGRAPH, t, **common)
                 if el:
@@ -450,11 +510,18 @@ class PDFExtractor(BaseExtractor):
             for _, ln_words in sorted(lines.items()):
                 lt = " ".join(w["text"] for w in ln_words)
                 ln_h = statistics.mean(w["h"] for w in ln_words)
-                if (self.config.detect_headings and med_h and ln_h >= 1.35 * med_h
-                        and len(lt) <= 80 and re.search(r"[A-Za-z]", lt)):
+                if (
+                    self.config.detect_headings
+                    and med_h
+                    and ln_h >= 1.35 * med_h
+                    and len(lt) <= 80
+                    and re.search(r"[A-Za-z]", lt)
+                ):
                     flush()
                     buf_list = False
-                    el = text_element(ElementType.HEADING, lt, level=1 if ln_h >= 2.0 * med_h else 2, **common)
+                    el = text_element(
+                        ElementType.HEADING, lt, level=1 if ln_h >= 2.0 * med_h else 2, **common
+                    )
                     if el:
                         elements.append(el)
                     continue
@@ -464,7 +531,9 @@ class PDFExtractor(BaseExtractor):
                 buf.append(lt)
             flush()
 
-        page_conf = weighted_confidence((e.confidence, len(e.text)) for e in elements) if elements else 0.0
+        page_conf = (
+            weighted_confidence((e.confidence, len(e.text)) for e in elements) if elements else 0.0
+        )
         return make_page(
             pno,
             elements,
@@ -480,7 +549,9 @@ class PDFExtractor(BaseExtractor):
 
         def margin_els(p: PageResult):
             for e in p.elements:
-                if e.bbox and (e.bbox.y1 < p.height * _MARGIN or e.bbox.y0 > p.height * (1 - _MARGIN)):
+                if e.bbox and (
+                    e.bbox.y1 < p.height * _MARGIN or e.bbox.y0 > p.height * (1 - _MARGIN)
+                ):
                     yield e
 
         counts: Counter = Counter()
@@ -489,16 +560,31 @@ class PDFExtractor(BaseExtractor):
         n = len(pages)
         repeated = {k for k, c in counts.items() if n >= 3 and c >= max(3, 0.5 * n)}
         for p in ocr_pages:
-            drop = {id(e) for e in margin_els(p) if _PAGE_NUM_RE.match(e.text) or _margin_key(e.text) in repeated}
+            drop = {
+                id(e)
+                for e in margin_els(p)
+                if _PAGE_NUM_RE.match(e.text) or _margin_key(e.text) in repeated
+            }
             if drop:
                 kept = [e for e in p.elements if id(e) not in drop]
                 rebuilt = make_page(p.page_number, kept, p.method, p.confidence)
-                p.elements, p.text, p.markdown, p.word_count = kept, rebuilt.text, rebuilt.markdown, rebuilt.word_count
+                p.elements, p.text, p.markdown, p.word_count = (
+                    kept,
+                    rebuilt.text,
+                    rebuilt.markdown,
+                    rebuilt.word_count,
+                )
                 p.metadata["removed_margin_lines"] = len(drop)
 
     # ===================================================================== LLM
-    def _run_llm(self, pdf, pages: list[PageResult], candidates: list[int], stats: ExtractionStats,
-                 warnings: list[str]) -> None:
+    def _run_llm(
+        self,
+        pdf,
+        pages: list[PageResult],
+        candidates: list[int],
+        stats: ExtractionStats,
+        warnings: list[str],
+    ) -> None:
         lc = self.config.llm
         client = lc.client
         if client is None:
@@ -507,9 +593,11 @@ class PDFExtractor(BaseExtractor):
             )
             return
         if lc.max_pages is not None and len(candidates) > lc.max_pages:
-            skipped = candidates[lc.max_pages:]
+            skipped = candidates[lc.max_pages :]
             candidates = candidates[: lc.max_pages]
-            warnings.append(f"LLM page budget reached; pages {[i + 1 for i in skipped]} not sent to LLM")
+            warnings.append(
+                f"LLM page budget reached; pages {[i + 1 for i in skipped]} not sent to LLM"
+            )
 
         prompt = lc.prompt or DEFAULT_PROMPT
         batch_size = lc.max_workers * 2
@@ -556,8 +644,12 @@ class PDFExtractor(BaseExtractor):
             height=old.height,
             methods_tried=tried,
             warnings=warns,
-            metadata={**old.metadata, "llm_model": res.model, "previous_method": old.method.value,
-                      "previous_confidence": old.confidence},
+            metadata={
+                **old.metadata,
+                "llm_model": res.model,
+                "previous_method": old.method.value,
+                "previous_confidence": old.confidence,
+            },
         )
         if old.text.strip():
             new.metadata["agreement_with_previous"] = round(text_similarity(old.text, new.text), 4)
@@ -590,8 +682,16 @@ class PDFExtractor(BaseExtractor):
         md.created_at = _parse_pdf_date(meta.get("creationDate"))
         md.modified_at = _parse_pdf_date(meta.get("modDate"))
         md.extra.update(
-            {k: v for k, v in {"producer": meta.get("producer"), "creator": meta.get("creator"),
-                                "format": meta.get("format"), "encrypted": encrypted}.items() if v}
+            {
+                k: v
+                for k, v in {
+                    "producer": meta.get("producer"),
+                    "creator": meta.get("creator"),
+                    "format": meta.get("format"),
+                    "encrypted": encrypted,
+                }.items()
+                if v
+            }
         )
         try:
             toc = pdf.get_toc()
@@ -599,4 +699,3 @@ class PDFExtractor(BaseExtractor):
                 md.extra["toc"] = [{"level": lv, "title": t, "page": p} for lv, t, p in toc]
         except Exception:  # noqa: BLE001
             pass
-

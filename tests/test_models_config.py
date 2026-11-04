@@ -80,7 +80,9 @@ class TestModels:
             PageResult(page_number=1, method=ExtractionMethod.NATIVE, confidence=1.0),
             PageResult(page_number=2, method=ExtractionMethod.OCR, confidence=0.4),
         ]
-        doc = Document(text="one two  three", markdown="# md", metadata=meta, pages=pages, confidence=0.7)
+        doc = Document(
+            text="one two  three", markdown="# md", metadata=meta, pages=pages, confidence=0.7
+        )
         assert doc.char_count == 14
         assert doc.word_count == 3
         assert [p.page_number for p in doc.pages_below(0.5)] == [2]

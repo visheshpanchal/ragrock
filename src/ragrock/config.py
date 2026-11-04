@@ -54,8 +54,12 @@ class LLMConfig(BaseModel):
         le=1.0,
         description="OCR page confidence below this triggers the LLM in FALLBACK mode",
     )
-    dpi: int = Field(default=200, ge=72, le=400, description="Render DPI for page images sent to LLM")
-    max_pages: Optional[int] = Field(default=None, description="Cap LLM calls per document (cost control)")
+    dpi: int = Field(
+        default=200, ge=72, le=400, description="Render DPI for page images sent to LLM"
+    )
+    max_pages: Optional[int] = Field(
+        default=None, description="Cap LLM calls per document (cost control)"
+    )
     max_workers: int = Field(default=4, ge=1, description="Parallel LLM calls")
     selection: Literal["prefer_llm", "highest_confidence"] = Field(
         default="prefer_llm",
@@ -65,7 +69,9 @@ class LLMConfig(BaseModel):
         ),
     )
     min_llm_confidence: float = Field(default=0.5, ge=0.0, le=1.0)
-    prompt: Optional[str] = Field(default=None, description="Override the default transcription prompt")
+    prompt: Optional[str] = Field(
+        default=None, description="Override the default transcription prompt"
+    )
 
 
 class ExtractionConfig(BaseModel):
@@ -93,7 +99,16 @@ class ExtractionConfig(BaseModel):
     page_separator: str = "\n\n"
     html_remove_tags: list[str] = Field(
         default_factory=lambda: [
-            "script", "style", "noscript", "nav", "footer", "header", "aside", "form", "iframe", "svg",
+            "script",
+            "style",
+            "noscript",
+            "nav",
+            "footer",
+            "header",
+            "aside",
+            "form",
+            "iframe",
+            "svg",
         ]
     )
     html_keep_links: bool = False
