@@ -27,9 +27,7 @@ ragrock needs Python 3.11 or newer. Install it from source:
 ```bash
 cd ragrock
 pip install -e .                 # core
-pip install -e ".[anthropic]"    # + Claude vision client
-pip install -e ".[openai]"       # + OpenAI-compatible vision client
-pip install -e ".[llm]"          # both LLM clients
+pip install -e ".[llm]"          # + OpenRouter vision client
 ```
 
 To OCR scanned pages you also need the Tesseract binary:

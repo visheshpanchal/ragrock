@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 import time
-from typing import Optional
 
 from ..models import (
     Document,
@@ -16,6 +15,11 @@ from ..models import (
 )
 from ..utils import normalize_text, table_to_text
 from .base import BaseExtractor, make_page, text_element
+
+try:
+    import bs4
+except ImportError:
+    raise ImportError("Please Install bs4")
 
 _BLOCK_TAGS = {
     "p",
@@ -85,8 +89,7 @@ class HTMLExtractor(BaseExtractor):
         doc.stats.duration_seconds = round(time.perf_counter() - t0, 3)
         return doc
 
-    # ------------------------------------------------------------------- walking
-    def _add(self, el: Optional[DocumentElement]) -> None:
+    def _add(self, el: DocumentElement | None) -> None:
         if el is not None:
             self._elements.append(el)
 
@@ -193,7 +196,6 @@ class HTMLExtractor(BaseExtractor):
             for d in tag.descendants
         )
 
-    # -------------------------------------------------------------------- inline
     _BR = "\x00BR\x00"
 
     def _raw_text(self, nodes) -> str:
@@ -250,7 +252,6 @@ class HTMLExtractor(BaseExtractor):
         md = re.sub(r" +([.,;:!?)])", r"\1", md)
         return re.sub(r"[ \t]+", " ", md)
 
-    # -------------------------------------------------------------------- blocks
     def _image(self, img) -> None:
         alt = (img.get("alt") or "").strip()
         if alt:
@@ -291,7 +292,7 @@ class HTMLExtractor(BaseExtractor):
 
     def _table(self, table) -> None:
         rows: list[list[str]] = []
-        header: Optional[list[str]] = None
+        header: list[str] | None = None
         caption = table.find("caption")
         cap_txt = normalize_text(caption.get_text(" ")) if caption else None
         for tr in table.find_all("tr"):
@@ -326,10 +327,9 @@ class HTMLExtractor(BaseExtractor):
             )
         )
 
-    # ------------------------------------------------------------------ metadata
     @staticmethod
     def _fill_metadata(soup, md: DocumentMetadata) -> None:
-        def meta(*names: str) -> Optional[str]:
+        def meta(*names: str) -> str | None:
             for n in names:
                 tag = soup.find("meta", attrs={"name": n}) or soup.find(
                     "meta", attrs={"property": n}

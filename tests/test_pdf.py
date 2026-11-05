@@ -8,14 +8,13 @@ from ragrock import (
     ExtractionMethod,
     LLMConfig,
     LLMMode,
-    PDFStrategy,
 )
 from ragrock.extractors.base import text_element
 from ragrock.extractors.pdf import PDFExtractor, _parse_pdf_date
 from ragrock.llm import LLMResult
 from ragrock.models import BoundingBox, ElementType, PageResult
 
-from .conftest import LOREM, FakeLLM, make_metadata
+from .conftest import LOREM, FakeLLM
 
 NATIVE, OCR, LLM = ExtractionMethod.NATIVE, ExtractionMethod.OCR, ExtractionMethod.LLM
 

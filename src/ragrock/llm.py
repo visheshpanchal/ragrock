@@ -1,17 +1,18 @@
 """Vision-LLM clients used to transcribe scanned / low-confidence PDF pages.
 
 Any object with a ``transcribe(image_png: bytes, prompt: str) -> LLMResult`` method works,
-so you can plug in your own provider. Two ready-made clients are included:
+so you can plug in your own provider. Ready-made clients:
 
-* ``AnthropicVisionClient``  - Claude models via the ``anthropic`` SDK
-* ``OpenAICompatibleVisionClient`` - OpenAI, Azure, vLLM, Ollama, LM Studio ... via ``openai`` SDK
+* ``OpenRouterVisionClient`` - any vision model on OpenRouter via the ``openrouter`` SDK
+* ``CallableVisionClient``   - wrap a plain function (local models, custom endpoints ...)
 """
 
 from __future__ import annotations
 
 import base64
 import re
-from typing import Callable, Optional, Protocol, runtime_checkable
+from collections.abc import Callable
+from typing import Protocol, runtime_checkable
 
 from pydantic import BaseModel, Field
 
@@ -38,8 +39,8 @@ _FENCE_RE = re.compile(r"^\s*```(?:markdown|md)?\s*\n(.*?)\n```\s*$", re.S)
 
 class LLMResult(BaseModel):
     markdown: str
-    confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
-    model: Optional[str] = None
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    model: str | None = None
     input_tokens: int = 0
     output_tokens: int = 0
 
@@ -50,11 +51,11 @@ class VisionLLMClient(Protocol):
 
 
 def parse_llm_output(
-    raw: str, model: Optional[str] = None, in_tok: int = 0, out_tok: int = 0
+    raw: str, model: str | None = None, in_tok: int = 0, out_tok: int = 0
 ) -> LLMResult:
     """Strip code fences, pull out the self-reported confidence, penalise [illegible] marks."""
     raw = raw or ""
-    conf: Optional[float] = None
+    conf: float | None = None
     m = _CONF_RE.search(raw)
     if m:
         conf = min(1.0, max(0.0, float(m.group(1))))
@@ -72,83 +73,34 @@ def parse_llm_output(
     )
 
 
-class AnthropicVisionClient:
-    """Claude via the ``anthropic`` SDK (``pip install anthropic``)."""
+class OpenRouterVisionClient:
+    """Any vision model on OpenRouter via the ``openrouter`` SDK (``pip install openrouter``).
 
-    def __init__(
-        self,
-        model: str = "claude-sonnet-5-5",
-        api_key: Optional[str] = None,
-        max_tokens: int = 8000,
-        temperature: float = 0.0,
-        **client_kwargs,
-    ) -> None:
-        import anthropic
-
-        self.client = anthropic.Anthropic(api_key=api_key, **client_kwargs)
-        self.model = model
-        self.max_tokens = max_tokens
-        self.temperature = temperature
-
-    def transcribe(self, image_png: bytes, prompt: str) -> LLMResult:
-        resp = self.client.messages.create(
-            model=self.model,
-            max_tokens=self.max_tokens,
-            temperature=self.temperature,
-            messages=[
-                {
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "image",
-                            "source": {
-                                "type": "base64",
-                                "media_type": "image/png",
-                                "data": base64.b64encode(image_png).decode(),
-                            },
-                        },
-                        {"type": "text", "text": prompt},
-                    ],
-                }
-            ],
-        )
-        text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
-        usage = getattr(resp, "usage", None)
-        return parse_llm_output(
-            text,
-            self.model,
-            getattr(usage, "input_tokens", 0) or 0,
-            getattr(usage, "output_tokens", 0) or 0,
-        )
-
-
-class OpenAICompatibleVisionClient:
-    """Any OpenAI-compatible chat endpoint with image input (``pip install openai``).
+    The API key defaults to the ``OPENROUTER_API_KEY`` environment variable.
 
     Examples:
-        OpenAICompatibleVisionClient(model="gpt-4o")
-        OpenAICompatibleVisionClient(model="qwen2.5vl", base_url="http://localhost:11434/v1", api_key="ollama")
+        OpenRouterVisionClient()
+        OpenRouterVisionClient(model="openai/gpt-4o", provider={"sort": "price"})
     """
 
     def __init__(
         self,
         model: str,
-        api_key: Optional[str] = None,
-        base_url: Optional[str] = None,
+        api_key: str | None = None,
         max_tokens: int = 8000,
         temperature: float = 0.0,
         **client_kwargs,
     ) -> None:
-        from openai import OpenAI
+        from openrouter import OpenRouter
 
-        self.client = OpenAI(api_key=api_key, base_url=base_url, **client_kwargs)
+        self.client = OpenRouter(api_key=api_key, **client_kwargs)
         self.model = model
         self.max_tokens = max_tokens
         self.temperature = temperature
 
     def transcribe(self, image_png: bytes, prompt: str) -> LLMResult:
         data_url = "data:image/png;base64," + base64.b64encode(image_png).decode()
-        resp = self.client.chat.completions.create(
+        resp = self.client.chat.send(
             model=self.model,
             max_tokens=self.max_tokens,
             temperature=self.temperature,
@@ -162,11 +114,13 @@ class OpenAICompatibleVisionClient:
                 }
             ],
         )
-        text = resp.choices[0].message.content or ""
+        content = resp.choices[0].message.content if resp.choices else None
+        if isinstance(content, list):  # content parts -> keep only the text ones
+            content = "".join(getattr(p, "text", None) or "" for p in content)
         usage = getattr(resp, "usage", None)
         return parse_llm_output(
-            text,
-            self.model,
+            content or "",
+            getattr(resp, "model", None) or self.model,
             getattr(usage, "prompt_tokens", 0) or 0,
             getattr(usage, "completion_tokens", 0) or 0,
         )

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -28,7 +28,7 @@ class OCRConfig(BaseModel):
     dpi: int = Field(default=300, ge=72, le=600)
     psm: int = Field(default=3, description="Tesseract page segmentation mode")
     oem: int = Field(default=3, description="Tesseract OCR engine mode")
-    tesseract_cmd: Optional[str] = None
+    tesseract_cmd: str | None = None
     min_word_confidence: float = Field(
         default=0.0,
         ge=0.0,
@@ -45,7 +45,7 @@ class LLMConfig(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     mode: LLMMode = LLMMode.FALLBACK
-    client: Optional[Any] = Field(
+    client: Any | None = Field(
         default=None, description="An object implementing ragrock.llm.VisionLLMClient"
     )
     confidence_threshold: float = Field(
@@ -57,7 +57,7 @@ class LLMConfig(BaseModel):
     dpi: int = Field(
         default=200, ge=72, le=400, description="Render DPI for page images sent to LLM"
     )
-    max_pages: Optional[int] = Field(
+    max_pages: int | None = Field(
         default=None, description="Cap LLM calls per document (cost control)"
     )
     max_workers: int = Field(default=4, ge=1, description="Parallel LLM calls")
@@ -69,7 +69,7 @@ class LLMConfig(BaseModel):
         ),
     )
     min_llm_confidence: float = Field(default=0.5, ge=0.0, le=1.0)
-    prompt: Optional[str] = Field(
+    prompt: str | None = Field(
         default=None, description="Override the default transcription prompt"
     )
 
@@ -78,7 +78,7 @@ class ExtractionConfig(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     pdf_strategy: PDFStrategy = PDFStrategy.AUTO
-    pdf_password: Optional[str] = None
+    pdf_password: str | None = None
     min_native_chars_per_page: int = Field(
         default=50, description="Fewer native characters than this -> page treated as scanned"
     )

@@ -5,7 +5,6 @@ from __future__ import annotations
 import io
 import re
 import time
-from typing import Optional
 
 from ..models import (
     Document,
@@ -56,16 +55,18 @@ class DOCXExtractor(BaseExtractor):
         doc.stats.duration_seconds = round(time.perf_counter() - t0, 3)
         return doc
 
-    # ---------------------------------------------------------------- paragraphs
-    def _paragraph(self, p) -> Optional[DocumentElement]:
+    def _paragraph(self, p) -> DocumentElement | None:
         plain = normalize_text(p.text)
         if not plain:
             return None
         style = (p.style.name if p.style is not None else "") or ""
         sl = style.lower()
-        common = dict(
-            page_number=1, method=ExtractionMethod.NATIVE, confidence=1.0, metadata={"style": style}
-        )
+        common = {
+            "page_number": 1,
+            "method": ExtractionMethod.NATIVE,
+            "confidence": 1.0,
+            "metadata": {"style": style},
+        }
 
         if sl == "title":
             return text_element(ElementType.TITLE, plain, level=1, **common)
@@ -126,7 +127,7 @@ class DOCXExtractor(BaseExtractor):
         md = re.sub(r"\*\*\*\*", "", md)  # merge adjacent bold runs
         return normalize_text(md)
 
-    def _list_info(self, p) -> Optional[tuple[int, bool]]:
+    def _list_info(self, p) -> tuple[int, bool] | None:
         ppr = p._p.pPr
         if ppr is None or ppr.numPr is None:
             # numbering may be inherited from the paragraph style
@@ -176,8 +177,8 @@ class DOCXExtractor(BaseExtractor):
                 out[(nid, ilvl)] = fmt
         return out
 
-    # -------------------------------------------------------------------- tables
-    def _table(self, t) -> Optional[DocumentElement]:
+    ## ================== TABLES ==============
+    def _table(self, t) -> DocumentElement | None:
         rows: list[list[str]] = []
         for row in t.rows:
             cells, prev = [], None
@@ -206,7 +207,7 @@ class DOCXExtractor(BaseExtractor):
             page_number=1,
         )
 
-    # ------------------------------------------------------------------ metadata
+    ## ======== METADATA ==========
     @staticmethod
     def _fill_metadata(d, md: DocumentMetadata) -> None:
         cp = d.core_properties

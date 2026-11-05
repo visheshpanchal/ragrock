@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import logging
 import re
 from abc import ABC, abstractmethod
-from typing import Optional
 
 from ..config import ExtractionConfig
 from ..models import (
@@ -25,24 +23,21 @@ from ..utils import (
     weighted_confidence,
 )
 
-logger = logging.getLogger("ragrock")
-
 
 class BaseExtractor(ABC):
     """Every extractor turns raw bytes into a :class:`Document`."""
 
-    def __init__(self, config: Optional[ExtractionConfig] = None) -> None:
+    def __init__(self, config: ExtractionConfig | None = None) -> None:
         self.config = config or ExtractionConfig()
 
     @abstractmethod
     def extract(self, data: bytes, metadata: DocumentMetadata) -> Document: ...
 
-    # ------------------------------------------------------------------ helpers
     def build_document(
         self,
         metadata: DocumentMetadata,
         pages: list[PageResult],
-        warnings: Optional[list[str]] = None,
+        warnings: list[str] | None = None,
     ) -> Document:
         cfg = self.config
         md_parts, text_parts, elements, tables = [], [], [], []
@@ -129,7 +124,7 @@ def _split_row(line: str) -> list[str]:
 
 def markdown_to_elements(
     md: str,
-    page_number: Optional[int],
+    page_number: int | None,
     method: ExtractionMethod,
     confidence: float,
 ) -> list[DocumentElement]:
@@ -137,7 +132,7 @@ def markdown_to_elements(
     lines = md.replace("\r\n", "\n").split("\n")
     elements: list[DocumentElement] = []
     para: list[str] = []
-    common = dict(page_number=page_number, method=method, confidence=confidence)
+    common = {"page_number": page_number, "method": method, "confidence": confidence}
 
     def flush_para() -> None:
         if para:
@@ -239,10 +234,10 @@ def text_element(
     etype: ElementType,
     text: str,
     *,
-    markdown: Optional[str] = None,
-    level: Optional[int] = None,
+    markdown: str | None = None,
+    level: int | None = None,
     **kwargs,
-) -> Optional[DocumentElement]:
+) -> DocumentElement | None:
     """Create an element from plain text, building markdown if not given."""
     text = text.strip("\n").rstrip() if etype == ElementType.CODE else normalize_text(text)
     if not text.strip():

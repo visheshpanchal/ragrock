@@ -16,11 +16,12 @@ import statistics
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from datetime import UTC, datetime, timedelta, timezone
+from typing import Any
 
 from ..config import LLMMode, PDFStrategy
 from ..llm import DEFAULT_PROMPT, LLMResult
+from ..log import logger
 from ..models import (
     BoundingBox,
     Document,
@@ -39,13 +40,13 @@ from ..utils import (
     text_similarity,
     weighted_confidence,
 )
-from .base import BaseExtractor, logger, make_page, markdown_to_elements, text_element
+from .base import BaseExtractor, make_page, markdown_to_elements, text_element
 
 _PAGE_NUM_RE = re.compile(r"^(page\s*)?\d{1,4}(\s*(of|/)\s*\d{1,4})?$", re.I)
 _MARGIN = 0.08  # top/bottom fraction of the page considered header/footer zone
 
 
-def _parse_pdf_date(value: Optional[str]) -> Optional[datetime]:
+def _parse_pdf_date(value: str | None) -> datetime | None:
     if not value:
         return None
     m = re.match(
@@ -56,7 +57,7 @@ def _parse_pdf_date(value: Optional[str]) -> Optional[datetime]:
     y, mo, d, h, mi, s = (
         int(g) if g else dflt for g, dflt in zip(m.groups()[:6], (0, 1, 1, 0, 0, 0))
     )
-    tz = timezone.utc
+    tz = UTC
     if m.group(7) in ("+", "-") and m.group(8):
         off = timedelta(hours=int(m.group(8)), minutes=int(m.group(9) or 0))
         tz = timezone(off if m.group(7) == "+" else -off)
@@ -71,7 +72,7 @@ def _margin_key(text: str) -> str:
 
 
 class PDFExtractor(BaseExtractor):
-    # ================================================================== public
+    
     def extract(self, data: bytes, metadata: DocumentMetadata) -> Document:
         import pymupdf
 
@@ -113,6 +114,7 @@ class PDFExtractor(BaseExtractor):
             self._strip_ocr_margins(pages)
 
         if llm_candidates:
+            logger.debug("{}: sending {} page(s) to the LLM", metadata.source, len(llm_candidates))
             self._run_llm(pdf, pages, llm_candidates, stats, warnings)
 
         for p in pages:
@@ -126,17 +128,23 @@ class PDFExtractor(BaseExtractor):
 
         doc = self.build_document(metadata, pages, warnings)
         stats.duration_seconds = round(time.perf_counter() - t0, 3)
+        logger.debug(
+            "{}: pdf pages native={} ocr={} llm={}",
+            metadata.source,
+            stats.pages_native,
+            stats.pages_ocr,
+            stats.pages_llm,
+        )
         doc.stats = stats
         return doc
 
-    # ================================================================ per page
     def _process_page(self, page, body_size, heading_levels, repeated) -> tuple[PageResult, bool]:
         """Return (best non-LLM page result, page_looks_scanned)."""
         cfg = self.config
         pno = page.number + 1
-        dims = dict(width=round(page.rect.width, 2), height=round(page.rect.height, 2))
+        dims = {"width": round(page.rect.width, 2), "height": round(page.rect.height, 2)}
 
-        native: Optional[PageResult] = None
+        native: PageResult | None = None
         scanned = False
         if cfg.pdf_strategy in (PDFStrategy.AUTO, PDFStrategy.NATIVE, PDFStrategy.LLM):
             elems = self._native_elements(page, body_size, heading_levels, repeated)
@@ -172,7 +180,7 @@ class PDFExtractor(BaseExtractor):
         try:
             ocr = self._ocr_page(page)
         except Exception as exc:  # noqa: BLE001
-            logger.exception("OCR failed on page %s", pno)
+            logger.exception("OCR failed on page {}", pno)
             base = native or make_page(pno, [], ExtractionMethod.NATIVE, 0.0, **dims)
             base.warnings.append(f"OCR failed: {exc}")
             return base, True
@@ -180,11 +188,10 @@ class PDFExtractor(BaseExtractor):
         ocr.methods_tried = tried + [ExtractionMethod.OCR]
         ocr.width, ocr.height = dims["width"], dims["height"]
         # Page had a usable text layer but was image-heavy: keep native unless OCR finds clearly more.
-        if native and len(native.text) >= cfg.min_native_chars_per_page:
-            if len(ocr.text) <= 1.2 * len(native.text):
-                native.methods_tried = ocr.methods_tried
-                native.metadata["ocr_confidence"] = ocr.confidence
-                return native, False
+        if (native and len(native.text) >= cfg.min_native_chars_per_page) and len(ocr.text) <= 1.2 * len(native.text):
+            native.methods_tried = ocr.methods_tried
+            native.metadata["ocr_confidence"] = ocr.confidence
+            return native, False
         if native:
             ocr.metadata.update(native.metadata)
         return ocr, True
@@ -206,7 +213,6 @@ class PDFExtractor(BaseExtractor):
             and pr.confidence < self.config.llm.confidence_threshold
         )
 
-    # ============================================================ native text
     def _native_elements(self, page, body_size, heading_levels, repeated) -> list[DocumentElement]:
         import pymupdf
 
@@ -238,7 +244,7 @@ class PDFExtractor(BaseExtractor):
                         )
                     )
             except Exception as exc:  # noqa: BLE001
-                logger.debug("table detection failed on page %s: %s", pno, exc)
+                logger.debug("table detection failed on page {}: {}", pno, exc)
 
         def in_table(rect) -> bool:
             area = rect.get_area() or 1.0
@@ -290,7 +296,7 @@ class PDFExtractor(BaseExtractor):
         self, lines, rect, pno, body_size, heading_levels
     ) -> list[DocumentElement]:
         bbox = BoundingBox(x0=rect.x0, y0=rect.y0, x1=rect.x1, y1=rect.y1)
-        common = dict(page_number=pno, bbox=bbox, method=ExtractionMethod.NATIVE, confidence=1.0)
+        common = {"page_number": pno, "bbox": bbox, "method": ExtractionMethod.NATIVE, "confidence": 1.0}
         full = normalize_text("\n".join(ln[0] for ln in lines)).replace("\n", " ")
         # several lines on the same baseline = cells of an unruled table row, never a heading
         side_by_side = len({ln[3] for ln in lines}) < len(lines)
@@ -311,9 +317,8 @@ class PDFExtractor(BaseExtractor):
                 and all_bold
                 and len(full) <= 120
                 and not full.endswith((".", ":", ";", ","))
-            ):
-                if abs(size - body_size) <= 0.5 and not detect_list_item(full)[0]:
-                    level = min(len(set(heading_levels.values())) + 1, 6)
+            ) and abs(size - body_size) <= 0.5 and not detect_list_item(full)[0]:
+                level = min(len(set(heading_levels.values())) + 1, 6)
             tokens = full.split()
             mostly_numeric = sum(
                 bool(re.fullmatch(r"[\d.,%$()\-]+", t)) for t in tokens
@@ -358,9 +363,8 @@ class PDFExtractor(BaseExtractor):
         flush()
         return out
 
-    # ============================================================ doc-level stats
     @staticmethod
-    def _font_stats(pdf, sample_pages: int = 50) -> tuple[Optional[float], dict[float, int]]:
+    def _font_stats(pdf, sample_pages: int = 50) -> tuple[float | None, dict[float, int]]:
         sizes: Counter = Counter()
         for page in pdf.pages(0, min(sample_pages, pdf.page_count)):
             for b in page.get_text("dict")["blocks"]:
@@ -409,7 +413,6 @@ class PDFExtractor(BaseExtractor):
             covered += r.get_area()
         return min(1.0, covered / area)
 
-    # ===================================================================== OCR
     def _check_ocr(self) -> tuple[bool, str]:
         try:
             import pytesseract
@@ -454,14 +457,14 @@ class PDFExtractor(BaseExtractor):
                 low_words += 1
             heights.append(d["height"][i])
             paras[(d["block_num"][i], d["par_num"][i])][d["line_num"][i]].append(
-                dict(
-                    text=word,
-                    conf=c,
-                    l=d["left"][i],
-                    t=d["top"][i],
-                    w=d["width"][i],
-                    h=d["height"][i],
-                )
+                {
+                    "text": word,
+                    "conf": c,
+                    "l": d["left"][i],
+                    "t": d["top"][i],
+                    "w": d["width"][i],
+                    "h": d["height"][i],
+                }
             )
 
         med_h = statistics.median(heights) if heights else 0
@@ -473,16 +476,16 @@ class PDFExtractor(BaseExtractor):
             y0 = min(w["t"] for w in words) * scale
             x1 = max(w["l"] + w["w"] for w in words) * scale
             y1 = max(w["t"] + w["h"] for w in words) * scale
-            common = dict(
-                page_number=pno,
-                bbox=BoundingBox(x0=x0, y0=y0, x1=x1, y1=y1),
-                method=ExtractionMethod.OCR,
-                confidence=conf,
-                metadata={
+            common = {
+                "page_number": pno,
+                "bbox": BoundingBox(x0=x0, y0=y0, x1=x1, y1=y1),
+                "method": ExtractionMethod.OCR,
+                "confidence": conf,
+                "metadata": {
                     "word_count": len(words),
                     "min_word_confidence": round(min(w["conf"] for w in words), 4),
                 },
-            )
+            }
             # list detection line by line
             buf: list[str] = []
             buf_list = False
@@ -576,7 +579,6 @@ class PDFExtractor(BaseExtractor):
                 )
                 p.metadata["removed_margin_lines"] = len(drop)
 
-    # ===================================================================== LLM
     def _run_llm(
         self,
         pdf,
@@ -612,7 +614,7 @@ class PDFExtractor(BaseExtractor):
                     try:
                         res: LLMResult = fut.result()
                     except Exception as exc:  # noqa: BLE001
-                        logger.exception("LLM extraction failed on page %s", i + 1)
+                        logger.exception("LLM extraction failed on page {}", i + 1)
                         pages[i].warnings.append(f"LLM failed: {exc}")
                         pages[i].methods_tried.append(ExtractionMethod.LLM)
                         continue
@@ -668,7 +670,7 @@ class PDFExtractor(BaseExtractor):
             new.warnings.append(f"{reject}; used anyway (no other text available)")
         return new
 
-    # ================================================================ metadata
+
     @staticmethod
     def _fill_metadata(pdf, md: DocumentMetadata, encrypted: bool = False) -> None:
         meta = pdf.metadata or {}
@@ -697,5 +699,5 @@ class PDFExtractor(BaseExtractor):
             toc = pdf.get_toc()
             if toc:
                 md.extra["toc"] = [{"level": lv, "title": t, "page": p} for lv, t, p in toc]
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.error(f"Error: {exc!s}")

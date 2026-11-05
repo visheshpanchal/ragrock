@@ -6,7 +6,7 @@ import difflib
 import hashlib
 import re
 import unicodedata
-from typing import Iterable, Optional
+from collections.abc import Iterable
 
 _WS_RE = re.compile(r"[ \t ]+")
 _MANY_NL_RE = re.compile(r"\n{3,}")
@@ -27,13 +27,13 @@ def normalize_text(text: str) -> str:
     return text.strip()
 
 
-def escape_cell(value: Optional[str]) -> str:
+def escape_cell(value: str | None) -> str:
     if value is None:
         return ""
     return normalize_text(str(value)).replace("\n", " ").replace("|", "\\|")
 
 
-def table_to_markdown(header: Optional[list[str]], rows: list[list[str]]) -> str:
+def table_to_markdown(header: list[str] | None, rows: list[list[str]]) -> str:
     all_rows = ([header] if header else []) + list(rows)
     if not all_rows:
         return ""
@@ -48,7 +48,7 @@ def table_to_markdown(header: Optional[list[str]], rows: list[list[str]]) -> str
     return "\n".join(lines)
 
 
-def table_to_text(header: Optional[list[str]], rows: list[list[str]]) -> str:
+def table_to_text(header: list[str] | None, rows: list[list[str]]) -> str:
     all_rows = ([header] if header else []) + list(rows)
     return "\n".join("\t".join(escape_cell(c) for c in r) for r in all_rows)
 

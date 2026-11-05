@@ -3,12 +3,12 @@
 from .config import ExtractionConfig, LLMConfig, LLMMode, OCRConfig, PDFStrategy
 from .extractor import DocumentExtractor, UnsupportedFileType
 from .llm import (
-    AnthropicVisionClient,
     CallableVisionClient,
     LLMResult,
-    OpenAICompatibleVisionClient,
+    OpenRouterVisionClient,
     VisionLLMClient,
 )
+from .log import disable_logging, setup_logging, to_std_logging
 from .models import (
     BoundingBox,
     Document,
@@ -23,28 +23,30 @@ from .models import (
 )
 
 __all__ = [
-    "DocumentExtractor",
-    "UnsupportedFileType",
-    "ExtractionConfig",
-    "OCRConfig",
-    "LLMConfig",
-    "LLMMode",
-    "PDFStrategy",
-    "VisionLLMClient",
-    "AnthropicVisionClient",
-    "OpenAICompatibleVisionClient",
+    "BoundingBox",
     "CallableVisionClient",
-    "LLMResult",
     "Document",
     "DocumentElement",
+    "DocumentExtractor",
     "DocumentMetadata",
-    "PageResult",
-    "Table",
-    "BoundingBox",
     "ElementType",
+    "ExtractionConfig",
     "ExtractionMethod",
     "ExtractionStats",
     "FileType",
+    "LLMConfig",
+    "LLMMode",
+    "LLMResult",
+    "OCRConfig",
+    "OpenRouterVisionClient",
+    "PDFStrategy",
+    "PageResult",
+    "Table",
+    "UnsupportedFileType",
+    "VisionLLMClient",
+    "disable_logging",
+    "setup_logging",
+    "to_std_logging",
 ]
 
 __version__ = "0.1.0"

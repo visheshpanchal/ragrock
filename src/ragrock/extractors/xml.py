@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import re
 import time
-from typing import Optional
 
 from ..models import (
     Document,
@@ -72,8 +71,7 @@ class XMLExtractor(BaseExtractor):
         doc.stats.duration_seconds = round(time.perf_counter() - t0, 3)
         return doc
 
-    # ------------------------------------------------------------------ helpers
-    def _add(self, el: Optional[DocumentElement]) -> None:
+    def _add(self, el: DocumentElement | None) -> None:
         if el is not None:
             self._elements.append(el)
 
@@ -104,7 +102,6 @@ class XMLExtractor(BaseExtractor):
             row[key] = f"{row[key]}; {val}" if key in row and val else val
         return row
 
-    # --------------------------------------------------------------- traversal
     def _node(self, el, depth: int) -> None:
         name = _local(el.tag)
         if not name:  # comments / processing instructions
@@ -207,7 +204,7 @@ class XMLExtractor(BaseExtractor):
                     text_element(ElementType.PARAGRAPH, "".join(el.itertext()), page_number=1)
                 )
 
-    # ----------------------------------------------------------------- metadata
+  
     @staticmethod
     def _fill_metadata(root, md: DocumentMetadata) -> None:
         md.mime_type = "application/xml"

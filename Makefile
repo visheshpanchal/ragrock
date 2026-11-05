@@ -14,5 +14,8 @@ build:
 	uv build
 
 format:
-	$(PYTHON) -m ruff check --select I --fix src tests
+	$(PYTHON) -m ruff check --select I,F401 --fix src tests
 	$(PYTHON) -m ruff format src tests
+
+fix:
+	$(PYTHON) -m ruff check --select UP045 --fix src tests

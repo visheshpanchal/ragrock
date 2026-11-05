@@ -8,6 +8,7 @@ import shutil
 import pytest
 
 from ragrock import DocumentExtractor, ExtractionConfig, LLMResult
+from ragrock.log import disable_logging, logger, to_std_logging
 from ragrock.models import DocumentMetadata, FileType
 
 LOREM = (
@@ -51,6 +52,15 @@ class FakeLLM:
             input_tokens=10,
             output_tokens=5,
         )
+
+
+@pytest.fixture(autouse=True)
+def _ragrock_logs_to_caplog():
+    """Send ragrock's loguru records to std logging so ``caplog`` sees them."""
+    hid = to_std_logging("TRACE")
+    yield
+    disable_logging()
+    assert hid not in logger._core.handlers
 
 
 @pytest.fixture

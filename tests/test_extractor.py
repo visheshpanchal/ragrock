@@ -121,3 +121,34 @@ class TestBatch:
             d.metadata.file_name for d in extractor.extract_directory(tmp_path, recursive=False)
         ]
         assert flat == ["a.xml", "b.html"]
+
+
+class TestStages:
+    def test_stage_chain(self, extractor):
+        from ragrock.stage import DetectStage, ExtractStage, LoadStage, ParallelExtractStage
+
+        stages = extractor.stages(max_workers=3)
+        assert [type(s) for s in stages] == [LoadStage, DetectStage, ExtractStage]
+        assert stages[0].workers == stages[2].workers == 3
+        assert isinstance(extractor.stages(parallel=True)[2], ParallelExtractStage)
+
+    def test_extract_many_parallel_processes(self, extractor, html_bytes, xml_bytes):
+        docs = extractor.extract_many([xml_bytes, html_bytes], max_workers=2, parallel=True)
+        assert [d.metadata.file_type for d in docs] == [FileType.XML, FileType.HTML]
+
+    def test_aextract_many_inside_event_loop(self, extractor, html_bytes):
+        import asyncio
+
+        async def main():
+            return await extractor.aextract_many([html_bytes, html_bytes])
+
+        assert len(asyncio.run(main())) == 2
+
+
+def test_extract_many_inside_running_loop(extractor, html_bytes):
+    import asyncio
+
+    async def main():
+        return extractor.extract_many([html_bytes])
+
+    assert len(asyncio.run(main())) == 1

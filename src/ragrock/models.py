@@ -5,9 +5,9 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 
 class FileType(str, Enum):
@@ -52,9 +52,9 @@ class BoundingBox(BaseModel):
 
 class Table(BaseModel):
     rows: list[list[str]] = Field(default_factory=list)
-    header: Optional[list[str]] = None
-    caption: Optional[str] = None
-    page_number: Optional[int] = None
+    header: list[str] | None = None
+    caption: str | None = None
+    page_number: int | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -70,12 +70,12 @@ class DocumentElement(BaseModel):
     type: ElementType
     text: str = Field(description="Plain text of the element")
     markdown: str = Field(description="Markdown rendering of the element")
-    level: Optional[int] = Field(default=None, description="Heading level 1-6 or list depth")
-    page_number: Optional[int] = None
-    bbox: Optional[BoundingBox] = None
+    level: int | None = Field(default=None, description="Heading level 1-6 or list depth")
+    page_number: int | None = None
+    bbox: BoundingBox | None = None
     method: ExtractionMethod = ExtractionMethod.NATIVE
     confidence: float = Field(default=1.0, ge=0.0, le=1.0)
-    table: Optional[Table] = None
+    table: Table | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -88,8 +88,8 @@ class PageResult(BaseModel):
     text: str = ""
     markdown: str = ""
     elements: list[DocumentElement] = Field(default_factory=list)
-    width: Optional[float] = None
-    height: Optional[float] = None
+    width: float | None = None
+    height: float | None = None
     word_count: int = 0
     low_confidence_words: int = Field(
         default=0, description="OCR words below the configured word-confidence threshold"
@@ -101,19 +101,30 @@ class PageResult(BaseModel):
 
 class DocumentMetadata(BaseModel):
     source: str = Field(description="Path, URL or a label for in-memory input")
-    file_name: Optional[str] = None
-    file_type: FileType
-    mime_type: Optional[str] = None
-    size_bytes: Optional[int] = None
-    sha256: Optional[str] = None
-    title: Optional[str] = None
-    author: Optional[str] = None
-    subject: Optional[str] = None
+    file_name: str | None = None
+    file_type: FileType | str = Field(
+        description="Built-in FileType, or the name of a custom registered type"
+    )
+
+    @field_validator("file_type", mode="before")
+    @classmethod
+    def _builtin_type(cls, v: Any) -> Any:
+        try:
+            return FileType(v)
+        except ValueError:
+            return v
+
+    mime_type: str | None = None
+    size_bytes: int | None = None
+    sha256: str | None = None
+    title: str | None = None
+    author: str | None = None
+    subject: str | None = None
     keywords: list[str] = Field(default_factory=list)
-    language: Optional[str] = None
-    created_at: Optional[datetime] = None
-    modified_at: Optional[datetime] = None
-    page_count: Optional[int] = None
+    language: str | None = None
+    created_at: datetime | None = None
+    modified_at: datetime | None = None
+    page_count: int | None = None
     extra: dict[str, Any] = Field(default_factory=dict)
 
 
