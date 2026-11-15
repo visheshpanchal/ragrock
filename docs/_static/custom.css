@@ -1,0 +1,13 @@
+/* Keep Mermaid diagrams centred and readable in light and dark mode. */
+.mermaid {
+  display: flex;
+  justify-content: center;
+  margin: 1.5rem 0;
+}
+html[data-theme="dark"] .mermaid svg {
+  filter: invert(0.88) hue-rotate(180deg);
+}
+/* Slightly tighter API tables. */
+table.autosummary td {
+  padding: 0.25rem 0.5rem;
+}

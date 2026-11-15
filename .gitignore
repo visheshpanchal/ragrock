@@ -18,3 +18,9 @@ build/
 
 # docs
 docs/_build/
+/.idea/inspectionProfiles/profiles_settings.xml
+/.idea/.gitignore
+/.idea/misc.xml
+/.idea/modules.xml
+/.idea/ragrock.iml
+/.idea/vcs.xml

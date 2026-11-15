@@ -38,6 +38,14 @@ dev = [
     "coverage[toml]>=7.4",
     "ruff>=0.6",
 ]
+docs = [
+    "sphinx>=8.1",
+    "pydata-sphinx-theme>=0.16",
+    "sphinxcontrib-mermaid>=1.0",
+    "sphinx-copybutton>=0.5",
+    "sphinx-design>=0.6",
+    "httpx>=0.27", # examples/pdf_url_pipeline.py, shown in the tutorials
+]
 
 [tool.hatch.version]
 path = "src/ragrock/__init__.py"
