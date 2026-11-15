@@ -13,7 +13,7 @@ from .clean import (
     remove_control_chars,
 )
 from .detect import EXT_MAP, DetectStage, UnsupportedFileType, detect_type
-from .extract import ExtractStage, ParallelExtractStage
+from .extract import AsyncExtractStage, ExtractStage, ParallelExtractStage, is_async_extractor
 from .job import ExtractionJob, Source
 from .load import LoadStage, read_source
 from .stage import AsyncStage, Failed, ParallelStage, Stage, SyncStage
@@ -21,6 +21,7 @@ from .stage import AsyncStage, Failed, ParallelStage, Stage, SyncStage
 __all__ = [
     "DEFAULT_CLEANERS",
     "EXT_MAP",
+    "AsyncExtractStage",
     "AsyncStage",
     "CleanStage",
     "DetectStage",
@@ -41,6 +42,7 @@ __all__ = [
     "collapse_spaces",
     "detect_type",
     "fix_hyphenation",
+    "is_async_extractor",
     "normalize_unicode",
     "read_source",
     "remove_control_chars",

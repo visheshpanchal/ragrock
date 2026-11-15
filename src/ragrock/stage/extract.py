@@ -2,14 +2,27 @@
 
 from __future__ import annotations
 
+import asyncio
+import inspect
 import time
 from collections.abc import Mapping
+from concurrent.futures import Executor
+from typing import TYPE_CHECKING
 
 from ..extractors.base import BaseExtractor
 from ..extractors.registry import ExtractorRegistry, type_key
 from ..log import logger
+from ..models import Document
 from .job import ExtractionJob
-from .stage import ParallelStage, SyncStage
+from .stage import AsyncStage, ParallelStage, SyncStage
+
+if TYPE_CHECKING:
+    from ..pipeline import _Context
+
+
+def is_async_extractor(extractor: object) -> bool:
+    """``True`` if ``extractor`` has a coroutine ``aextract(data, metadata)`` method."""
+    return inspect.iscoroutinefunction(getattr(extractor, "aextract", None))
 
 
 class _ExtractMixin:
@@ -19,11 +32,12 @@ class _ExtractMixin:
         super().__init__(**kwargs)
         self.extractors = extractors
 
-    def process(self, job: ExtractionJob) -> ExtractionJob:
-        ftype = type_key(job.metadata.file_type)
-        logger.debug("{}: extracting as {}", job.label, ftype)
-        t0 = time.perf_counter()
-        doc = self.extractors[job.metadata.file_type].extract(job.data, job.metadata)
+    def _extractor_for(self, job: ExtractionJob) -> BaseExtractor:
+        logger.debug("{}: extracting as {}", job.label, type_key(job.metadata.file_type))
+        return self.extractors[job.metadata.file_type]
+
+    @staticmethod
+    def _finish(job: ExtractionJob, doc: Document, t0: float) -> ExtractionJob:
         logger.debug(
             "{}: {} pages, {} chars, confidence {:.2f}, methods {} in {:.2f}s",
             job.label,
@@ -40,6 +54,12 @@ class _ExtractMixin:
         job.document = doc
         job.data = b""  # no need to carry (or pickle back) the raw bytes
         return job
+
+    def process(self, job: ExtractionJob) -> ExtractionJob:
+        extractor = self._extractor_for(job)
+        t0 = time.perf_counter()
+        doc = extractor.extract(job.data, job.metadata)
+        return self._finish(job, doc, t0)
 
 
 class ExtractStage(_ExtractMixin, SyncStage):
@@ -58,3 +78,38 @@ class ParallelExtractStage(_ExtractMixin, ParallelStage):
     :class:`ExtractStage`: PyMuPDF already releases the GIL. The registry,
     config, LLM client and any extract functions must be picklable.
     """
+
+
+class AsyncExtractStage(_ExtractMixin, AsyncStage):
+    """Await async extractors on the event loop; run sync ones in the thread pool.
+
+    Async extractors (:class:`~ragrock.extractors.base.AsyncBaseExtractor`, an
+    ``async def`` function, or anything with a coroutine ``aextract()``) are
+    awaited directly, so ``workers=50`` means 50 documents waiting on a remote
+    OCR / LLM service with no thread each. Sync extractors (the built-in PDF,
+    DOCX, HTML and XML ones) run in the pipeline's thread pool exactly like
+    :class:`ExtractStage`, so they never block the event loop. One registry can
+    mix both kinds.
+
+    Args:
+        extractors: An :class:`ExtractorRegistry` (or mapping) of file type -> extractor.
+        **kwargs: Passed to :class:`~ragrock.stage.Stage` (``name``, ``workers``).
+    """
+
+    async def _extract(self, job: ExtractionJob, threads: Executor | None) -> ExtractionJob:
+        extractor = self._extractor_for(job)
+        t0 = time.perf_counter()
+        if is_async_extractor(extractor):
+            doc = await extractor.aextract(job.data, job.metadata)
+        else:
+            loop = asyncio.get_running_loop()
+            doc = await loop.run_in_executor(threads, extractor.extract, job.data, job.metadata)
+        return self._finish(job, doc, t0)
+
+    async def process(self, job: ExtractionJob) -> ExtractionJob:
+        """Extract one job outside a pipeline; sync extractors use the default executor."""
+        return await self._extract(job, None)
+
+    async def _execute(self, job: ExtractionJob, ctx: _Context) -> ExtractionJob:
+        # Inside a pipeline, sync extractors share the pipeline's thread pool.
+        return await self._extract(job, ctx.threads)

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from abc import ABC, abstractmethod
+from concurrent.futures import ThreadPoolExecutor
 
 from ..config import ExtractionConfig
 from ..models import (
@@ -68,6 +70,33 @@ class BaseExtractor(ABC):
         for p in pages:
             doc.warnings.extend(f"page {p.page_number}: {w}" for w in p.warnings)
         return doc
+
+
+class AsyncBaseExtractor(BaseExtractor):
+    """An extractor whose work is a coroutine, e.g. a call to a remote OCR or LLM service.
+
+    Implement :meth:`aextract`. :class:`~ragrock.stage.AsyncExtractStage` awaits it
+    on the event loop, so many documents can wait on the network at once without a
+    thread each. :meth:`extract` runs it to completion, so the extractor also works
+    in :class:`~ragrock.stage.ExtractStage`, :class:`~ragrock.stage.ParallelExtractStage`
+    and :meth:`~ragrock.extractor.DocumentExtractor.extract`.
+    """
+
+    @abstractmethod
+    async def aextract(self, data: bytes, metadata: DocumentMetadata) -> Document: ...
+
+    def extract(self, data: bytes, metadata: DocumentMetadata) -> Document:
+        """Run :meth:`aextract` to completion from sync code.
+
+        Uses a fresh event loop. If this thread already runs a loop (Jupyter, an
+        async web handler), the coroutine runs on a short-lived helper thread.
+        """
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return asyncio.run(self.aextract(data, metadata))
+        with ThreadPoolExecutor(1, thread_name_prefix="ragrock-aextract") as pool:
+            return pool.submit(lambda: asyncio.run(self.aextract(data, metadata))).result()
 
 
 def render_elements(elements: list[DocumentElement]) -> tuple[str, str]:

@@ -2,23 +2,27 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
-from typing import Union
+import inspect
+from collections.abc import Awaitable, Callable, Iterable
 from enum import Enum
 from pathlib import Path
+from typing import Union
 
 from ..config import ExtractionConfig
 from ..log import logger
 from ..models import Document, DocumentMetadata, FileType
-from .base import BaseExtractor
+from .base import AsyncBaseExtractor, BaseExtractor
 
 ExtractFn = Callable[[bytes, DocumentMetadata], Document]
 """Plain function extractor: ``(data, metadata) -> Document``."""
 
+AsyncExtractFn = Callable[[bytes, DocumentMetadata], Awaitable[Document]]
+"""Coroutine function extractor: ``async (data, metadata) -> Document``."""
+
 Detector = Callable[[bytes, str | None], bool]
 """Content sniffer: ``(data, file_name) -> True`` if the bytes are this type."""
 
-ExtractorLike = Union[BaseExtractor, type[BaseExtractor], ExtractFn]
+ExtractorLike = Union[BaseExtractor, type[BaseExtractor], ExtractFn, AsyncExtractFn]
 
 EXT_MAP: dict[str, FileType] = {
     ".pdf": FileType.PDF,
@@ -94,6 +98,22 @@ class FunctionExtractor(BaseExtractor):
         return self.fn(data, metadata)
 
 
+class AsyncFunctionExtractor(AsyncBaseExtractor):
+    """Adapt an ``async (data, metadata) -> Document`` function to :class:`AsyncBaseExtractor`.
+
+    Args:
+        fn: The coroutine function. Must be top-level for parallel stages.
+        config: Extraction config.
+    """
+
+    def __init__(self, fn: AsyncExtractFn, config: ExtractionConfig | None = None) -> None:
+        super().__init__(config)
+        self.fn = fn
+
+    async def aextract(self, data: bytes, metadata: DocumentMetadata) -> Document:
+        return await self.fn(data, metadata)
+
+
 class ExtractorRegistry:
     """File type -> extractor, plus how to recognise each type.
 
@@ -144,7 +164,8 @@ class ExtractorRegistry:
         Args:
             file_type: Built-in :class:`FileType` or any new name, e.g. ``"xbrl"``.
             extractor: Extractor instance, extractor class (built with this
-                registry's config) or a ``(data, metadata) -> Document`` function.
+                registry's config) or a ``(data, metadata) -> Document`` function,
+                sync or ``async``.
             extensions: File extensions that map to this type, e.g. ``[".ts"]``.
             detector: Content sniffer, checked before extensions.
             priority: Detectors with higher priority run first.
@@ -155,7 +176,12 @@ class ExtractorRegistry:
         elif not isinstance(extractor, BaseExtractor):
             if not callable(extractor):
                 raise TypeError(f"{extractor!r} is not an extractor or a function")
-            extractor = FunctionExtractor(extractor, self.config)
+            wrapper = (
+                AsyncFunctionExtractor
+                if inspect.iscoroutinefunction(extractor)
+                else FunctionExtractor
+            )
+            extractor = wrapper(extractor, self.config)
         self._extractors[key] = extractor
         logger.debug("registered {} -> {}", key, type(extractor).__name__)
         for ext in extensions:
