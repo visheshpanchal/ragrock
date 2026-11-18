@@ -36,3 +36,4 @@ class ExtractionJob:
     label: str = ""
     metadata: DocumentMetadata | None = None
     document: Document | None = None
+

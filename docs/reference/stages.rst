@@ -19,7 +19,7 @@ Base classes
    Failed
 
 .. autoclass:: Stage
-   :members: process, setup, teardown, on_error, kind, reset_metrics, handle
+   :members: process, setup, teardown, on_error, metrics, kind, reset_metrics, handle
 
    .. attribute:: name
       :type: str

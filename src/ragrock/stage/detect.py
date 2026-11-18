@@ -48,3 +48,6 @@ class DetectStage(SyncStage):
         )
         logger.debug("{}: type {}", job.label, type_key(job.metadata.file_type))
         return job
+
+    def metrics(self, job: ExtractionJob, out: ExtractionJob) -> dict:
+        return {"file_type": type_key(out.metadata.file_type), "bytes": out.metadata.size_bytes}

@@ -11,6 +11,7 @@ pipeline. The last tutorial adds a brand-new file format.
        T3 --> T4["4. Cleaning"] --> T5["5. Many files"] --> T6["6. Custom pipeline"]
        T6 --> T7["7. PDFs from the internet<br/>(async + parallel)"]
        T6 --> T8["8. Add a new format<br/>(EPUB)"]
+       T6 --> T9["9. Evaluate a pipeline<br/>(metrics, ragas, reporters)"]
 
 .. list-table::
    :header-rows: 1
@@ -38,6 +39,9 @@ pipeline. The last tutorial adds a brand-new file format.
        embed asynchronously.
    * - :doc:`new_format`
      - Write, register and test an extractor for a new file type.
+   * - :doc:`evaluation`
+     - Record per-stage metrics, score extraction and retrieval, plug in
+       ragas, build your own summary reporter and replay saved runs.
 
 .. toctree::
    :hidden:
@@ -51,6 +55,7 @@ pipeline. The last tutorial adds a brand-new file format.
    pdf_06_custom_pipeline
    pdf_07_from_internet
    new_format
+   evaluation
 
 Sample files
 ------------

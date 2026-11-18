@@ -42,3 +42,6 @@ class LoadStage(SyncStage):
         job.data, job.label, job.file_name = read_source(job.source, job.file_name)
         logger.debug("{}: loaded {} bytes", job.label, len(job.data))
         return job
+
+    def metrics(self, job: ExtractionJob, out: ExtractionJob) -> dict:
+        return {"bytes": len(out.data)}

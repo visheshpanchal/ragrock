@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import os
 import time
 from abc import ABC, abstractmethod
@@ -9,6 +10,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from ..log import logger
+from ..metrics import Recorder, StageRecord, Trace, _current, _run_recorded
 
 if TYPE_CHECKING:
     from ..pipeline import _Context
@@ -62,6 +64,15 @@ class Stage(ABC):
         """Return the value emitted when ``process()`` raises. Defaults to :class:`Failed`."""
         return Failed(self.name, item, exc)
 
+    def metrics(self, item: Any, out: Any) -> dict[str, Any] | None:
+        """Extra metrics computed from the input and output of ``process()``.
+
+        Only called when evaluation is on, always in the main process (so it
+        works for :class:`ParallelStage` too). Override it to report numbers
+        without touching ``process()``. Values are merged with :func:`record`.
+        """
+        return None
+
     @property
     def kind(self) -> str:
         """``SyncStage`` / ``AsyncStage`` / ``ParallelStage``, or the class name."""
@@ -80,8 +91,17 @@ class Stage(ABC):
     async def _execute(self, item: Any, ctx: _Context) -> Any:
         """How to run ``process()`` for this kind of stage."""
 
-    async def handle(self, item: Any, ctx: _Context) -> Any:
-        """Run one item, record metrics and turn exceptions into ``on_error()`` results."""
+    async def handle(self, item: Any, ctx: _Context, trace: Trace | None = None) -> Any:
+        """Run one item, record metrics and turn exceptions into ``on_error()`` results.
+
+        Args:
+            item: Input item.
+            ctx: Pipeline context (event loop and executors).
+            trace: When given, a :class:`~ragrock.metrics.StageRecord` is added to it.
+        """
+        rec = Recorder(ctx.capture) if trace is not None else None
+        token = _current.set(rec)
+        error = None
         t0 = time.perf_counter()
         try:
             out = await self._execute(item, ctx)
@@ -89,9 +109,28 @@ class Stage(ABC):
             logger.trace("{}: item done in {:.3f}s", self.name, time.perf_counter() - t0)
         except Exception as e:
             self.errors += 1
+            error = e
             logger.warning("{}: item failed: {!r}", self.name, e)
             out = self.on_error(item, e)
-        self.busy_time += time.perf_counter() - t0
+        finally:
+            _current.reset(token)
+        dt = time.perf_counter() - t0
+        self.busy_time += dt
+        if trace is not None:
+            if error is None:
+                try:
+                    rec.metrics.update(self.metrics(item, out) or {})
+                except Exception as e:  # a broken metric must not fail the item
+                    logger.warning("{}: metrics() failed: {!r}", self.name, e)
+            trace.stages[self.name] = StageRecord(
+                self.name,
+                self.kind,
+                "ok" if error is None else "failed",
+                dt,
+                rec.metrics,
+                rec.capture,
+                None if error is None else repr(error),
+            )
         return out
 
 
@@ -99,7 +138,9 @@ class SyncStage(Stage):
     """Blocking code (requests, file I/O, sync DB drivers), run in the thread pool."""
 
     async def _execute(self, item, ctx: _Context):
-        return await ctx.loop.run_in_executor(ctx.threads, self.process, item)
+        # Copy the context so record() / capture() in the thread reach this item's recorder.
+        run = contextvars.copy_context().run
+        return await ctx.loop.run_in_executor(ctx.threads, run, self.process, item)
 
 
 class AsyncStage(Stage):
@@ -131,4 +172,12 @@ class ParallelStage(Stage):
         return s
 
     async def _execute(self, item, ctx):
-        return await ctx.loop.run_in_executor(ctx.processes, self.process, item)
+        rec = _current.get()
+        if rec is None:
+            return await ctx.loop.run_in_executor(ctx.processes, self.process, item)
+        # The child has its own recorder; its metrics come back with the result.
+        out, metrics, capture = await ctx.loop.run_in_executor(
+            ctx.processes, _run_recorded, self.process, item, rec.full
+        )
+        rec.merge(metrics, capture)
+        return out

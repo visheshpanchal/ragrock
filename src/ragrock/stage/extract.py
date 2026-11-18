@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import inspect
 import time
 from collections.abc import Mapping
@@ -55,6 +56,18 @@ class _ExtractMixin:
         job.data = b""  # no need to carry (or pickle back) the raw bytes
         return job
 
+    def metrics(self, job: ExtractionJob, out: ExtractionJob) -> dict:
+        """Document stats for evaluation: pages, chars, words, confidence, warnings."""
+        doc = out.document
+        return {
+            "file_type": type_key(doc.metadata.file_type),
+            "pages": len(doc.pages),
+            "chars": len(doc.text),
+            "words": doc.word_count,
+            "confidence": doc.confidence,
+            "warnings": len(doc.warnings),
+        }
+
     def process(self, job: ExtractionJob) -> ExtractionJob:
         extractor = self._extractor_for(job)
         t0 = time.perf_counter()
@@ -103,7 +116,10 @@ class AsyncExtractStage(_ExtractMixin, AsyncStage):
             doc = await extractor.aextract(job.data, job.metadata)
         else:
             loop = asyncio.get_running_loop()
-            doc = await loop.run_in_executor(threads, extractor.extract, job.data, job.metadata)
+            run = contextvars.copy_context().run  # keep record() working in the thread
+            doc = await loop.run_in_executor(
+                threads, run, extractor.extract, job.data, job.metadata
+            )
         return self._finish(job, doc, t0)
 
     async def process(self, job: ExtractionJob) -> ExtractionJob:

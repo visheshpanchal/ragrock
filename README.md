@@ -71,6 +71,46 @@ docs = extractor.extract_directory("./data", recursive=True, max_workers=4)
 
 More examples are in [example_usage.py](example_usage.py).
 
+## Evaluation
+
+Evaluation is off by default. When you turn it on, every stage reports its
+own stats and evaluators score each item after the last stage. Stage code is
+the same with evaluation on or off:
+
+```python
+from ragrock.evaluation import EvalOptions, Evaluator, Labeled, capture, record
+
+class Retrieve(AsyncStage):
+    async def process(self, q):
+        hits = await index.search(q["text"], k=5)
+        record("top_score", hits[0].score)                 # no-op when evaluation is off
+        capture("retrieved_ids", [h.id for h in hits])     # kept only in mode="full"
+        return hits
+
+class RecallAtK(Evaluator):
+    requires = {"Retrieve": ["retrieved_ids"]}
+    def evaluate(self, item, trace):                       # may also be async (LLM judge, ragas)
+        got, want = set(trace.captured("Retrieve", "retrieved_ids")), set(trace.labels["relevant"])
+        return {"recall": len(got & want) / len(want)}
+
+pipe = Pipeline(Embed(), Retrieve(), evaluators=[RecallAtK()], reporters=[MyDashboard()])
+pipe.collect_sync(queries)                                          # off (or RAGROCK_EVAL=1)
+pipe.collect_sync([Labeled(q, {"relevant": [...]}) for q in queries], EvalOptions(evaluate=True))
+print(pipe.last_summary.table())
+```
+
+This works the same with sync, async and parallel stages. Reporters (log,
+JSONL, or your own CSV, dashboard or webhook) receive the summary, and a
+saved run can be re-scored later with `replay()` or from the terminal:
+
+```bash
+ragrock show runs/base.jsonl
+ragrock eval runs/base.jsonl -e mypkg.evals:RecallAtK --min-score RecallAtK.recall=0.8   # exit 1 if below
+```
+
+See
+`examples/evaluation_*.py` and the *Evaluating a pipeline* tutorial.
+
 ## Format notes
 
 | Format | Notes |

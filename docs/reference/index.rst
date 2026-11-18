@@ -18,6 +18,7 @@ Most names used day to day can be imported straight from the package:
    )
    from ragrock.pipeline import Pipeline
    from ragrock.stage import SyncStage, AsyncStage, ParallelStage, ExtractionJob, Failed
+   from ragrock.evaluation import record, capture, Evaluator, EvalOptions, Reporter
 
 .. list-table::
    :header-rows: 1
@@ -32,6 +33,10 @@ Most names used day to day can be imported straight from the package:
    * - :doc:`stages`
      - Stage base classes, :class:`~ragrock.stage.ExtractionJob`,
        :class:`~ragrock.stage.Failed` and the built-in stages
+   * - :doc:`evaluation`
+     - Metrics recording, evaluators, options, summaries, reporters and replay
+   * - :doc:`cli`
+     - The ``ragrock show`` / ``ragrock eval`` commands
    * - :doc:`extractors`
      - :class:`~ragrock.extractors.base.BaseExtractor`, the registry, the
        built-in extractors and element helpers
@@ -53,6 +58,8 @@ Most names used day to day can be imported straight from the package:
    extractor
    pipeline
    stages
+   evaluation
+   cli
    extractors
    models
    config

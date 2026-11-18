@@ -7,6 +7,7 @@ import unicodedata
 from collections.abc import Callable, Iterable, Sequence
 
 from ..log import logger
+from ..metrics import record
 from ..models import Document
 from .job import ExtractionJob
 from .stage import SyncStage
@@ -21,7 +22,6 @@ _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f​-‍⁠﻿­]")
 _HYPHEN_RE = re.compile(r"(\w)-\n(?=[a-z])")
 _SPACES_RE = re.compile(r"(?<=\S)[ \t ]{2,}")
 _BLANK_LINES_RE = re.compile(r"\n[ \t]*\n(?:[ \t]*\n)+")
-
 
 
 def normalize_unicode(text: str) -> str:
@@ -56,7 +56,6 @@ DEFAULT_CLEANERS: tuple[TextCleaner, ...] = (
     collapse_spaces,
     collapse_blank_lines,
 )
-
 
 
 def clean_document(
@@ -131,5 +130,9 @@ class CleanStage(SyncStage):
     def process(self, job: ExtractionJob) -> ExtractionJob:
         before = len(job.document.text)
         job.document = clean_document(job.document, self.cleaners, self.doc_cleaners)
-        logger.debug("{}: cleaned {} -> {} chars", job.label, before, len(job.document.text))
+        after = len(job.document.text)
+        logger.debug("{}: cleaned {} -> {} chars", job.label, before, after)
+        record("chars_before", before)
+        record("chars_after", after)
+        record("removed_ratio", 1 - after / before if before else 0.0)
         return job

@@ -196,3 +196,7 @@ logs it at INFO. For example:
 A stage whose ``busy s / workers`` is close to the total run time is the
 bottleneck: its workers never rest. Give it more workers or move it to a
 different stage type.
+
+``report()`` shows totals per stage for the last run. For per-item numbers,
+latency percentiles, values recorded by your stages and quality scores, run
+with evaluation on and read ``pipe.last_summary``. See :doc:`evaluation`.

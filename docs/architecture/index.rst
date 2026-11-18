@@ -57,6 +57,7 @@ The rest of this section covers each part in turn:
 3. :doc:`stages`: how a stage works.
 4. :doc:`registry`: how ``DocumentExtractor`` and the registry work.
 5. :doc:`concurrency`: how sync, async and parallel stages and mixins work.
+6. :doc:`evaluation`: per-stage metrics, evaluators, summaries and reporters.
 
 .. toctree::
    :maxdepth: 2
@@ -66,6 +67,7 @@ The rest of this section covers each part in turn:
    stages
    registry
    concurrency
+   evaluation
 
 Package layout
 --------------
@@ -84,6 +86,12 @@ Package layout
        :class:`~ragrock.stage.AsyncStage`, :class:`~ragrock.stage.ParallelStage`),
        the :class:`~ragrock.stage.ExtractionJob` that moves through the
        pipeline, and the built-in load / detect / extract / clean stages.
+   * - :mod:`ragrock.metrics`
+     - :func:`~ragrock.metrics.record` / :func:`~ragrock.metrics.capture`, called
+       from stages, and the per-item :class:`~ragrock.metrics.Trace`.
+   * - :mod:`ragrock.evaluation`
+     - Evaluators, :class:`~ragrock.evaluation.EvalOptions`, run summaries,
+       reporters and offline replay.
    * - :mod:`ragrock.extractors`
      - :class:`~ragrock.extractors.base.BaseExtractor`, the four built-in
        extractors, shared element helpers and the registry.
