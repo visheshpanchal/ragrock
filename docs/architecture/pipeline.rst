@@ -17,6 +17,19 @@ to finish one stage before the next stage starts.
    for out in pipe.run_sync(items):      # from plain scripts, Jupyter, Flask
        ...
 
+Stages can also be added one at a time with
+:meth:`~ragrock.pipeline.Pipeline.add_stage`, which makes conditional
+pipelines simple. It accepts a stage instance, or a stage class plus its
+constructor arguments, and returns the pipeline so calls can be chained:
+
+.. code-block:: python
+
+   pipe = Pipeline(threads=10, processes=10)
+   pipe.add_stage(LoadStage()).add_stage(DetectStage)
+   pipe.add_stage(ExtractStage, extractors=registry, workers=4)
+   if clean:
+       pipe.add_stage(CleanStage)
+
 Queues and workers
 ------------------
 

@@ -62,6 +62,27 @@ The pieces
    * - :class:`~ragrock.evaluation.EvalOptions`
      - Decides **whether** and **how much**: mode, evaluate, sampling, tags.
 
+Every piece can be passed to the ``Pipeline`` constructor (``evaluators=``,
+``run_evaluators=``, ``reporters=``, ``evaluation=``) or added later, the same
+way as :meth:`~ragrock.pipeline.Pipeline.add_stage`. Each ``add_*`` method
+takes an instance, or a class plus its constructor arguments, and returns the
+pipeline so calls chain:
+
+.. code-block:: python
+
+   pipe = Pipeline(threads=10, processes=10)
+   pipe.add_stage(LoadStage).add_stage(DetectStage)
+   pipe.add_evaluator(RecallAtK, k=5)                 # class + kwargs
+   pipe.add_evaluator(exact_match, requires={"retrieve": ["ids"]})  # plain function
+   pipe.add_run_evaluator(QualityGate(min_recall=0.8))
+   pipe.add_reporter(JsonlReporter, directory="runs")  # LogReporter stays
+   pipe.set_evaluation(evaluate=True, sample=0.1)     # or True / "stats" / EvalOptions
+   if ci:
+       pipe.add_evaluator(StrictChecker)
+
+``add_reporter`` keeps the default :class:`~ragrock.evaluation.LogReporter`;
+build the pipeline with ``reporters=[]`` to start without it.
+
 Why the trace is not on the job
 -------------------------------
 

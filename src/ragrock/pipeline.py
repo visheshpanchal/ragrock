@@ -14,8 +14,8 @@ from typing import Any
 from .evaluation.evaluator import (
     EvaluationStage,
     Evaluator,
+    FunctionEvaluator,
     RunEvaluator,
-    as_evaluator,
     check_requires,
 )
 from .evaluation.options import EvalOptions, resolve
@@ -53,6 +53,19 @@ class _Envelope:
         self.trace = trace
 
 
+def _instance(obj: Any, base: type, kwargs: dict[str, Any]) -> Any:
+    """Return ``obj`` if it is a ``base`` instance, or build it if it is a ``base`` subclass."""
+    if isinstance(obj, type) and issubclass(obj, base):
+        return obj(**kwargs)
+    if not isinstance(obj, base):
+        raise TypeError(f"{obj!r} is not a {base.__name__} subclass or instance")
+    if kwargs:
+        raise TypeError(
+            f"kwargs are only allowed when passing a {base.__name__} class, not an instance"
+        )
+    return obj
+
+
 class Pipeline:
     """Chain of stages connected by bounded queues.
 
@@ -60,8 +73,14 @@ class Pipeline:
     ready. With ``workers > 1`` a stage may emit items out of input order.
     Failed items come out as :class:`~ragrock.stage.Failed` instead of raising.
 
+    Stages can be passed to the constructor, added later with :meth:`add_stage`,
+    or both. Adding them one by one makes conditional pipelines easy to build.
+    The evaluation arguments work the same way: :meth:`add_evaluator`,
+    :meth:`add_run_evaluator`, :meth:`add_reporter` and :meth:`set_evaluation`.
+
     Args:
-        *stages: Stages in execution order.
+        *stages: Stages in execution order. May be empty if stages are added
+            later with :meth:`add_stage`.
         queue_size: Max items buffered between two stages.
         threads: Thread pool size shared by all :class:`SyncStage` s.
         processes: Process pool size for :class:`ParallelStage` s (``None`` = CPU count).
@@ -84,6 +103,15 @@ class Pipeline:
 
         pipe.collect_sync(paths, evaluation=True)  # traced + evaluated run
         print(pipe.last_summary.table())
+
+        # Or build it step by step (instances or classes):
+        pipe = Pipeline(threads=10, processes=10)
+        pipe.add_stage(Load())
+        pipe.add_stage(Parse, workers=4)  # class + constructor kwargs
+        if use_embeddings:
+            pipe.add_stage(Embed())
+        pipe.add_evaluator(RecallAtK, k=5).add_reporter(JsonlReporter, directory="runs")
+        pipe.set_evaluation(evaluate=True, sample=0.1)
     """
 
     def __init__(
@@ -97,20 +125,161 @@ class Pipeline:
         reporters: Sequence[Reporter] | None = None,
         evaluation: EvalOptions | bool | str | None = None,
     ):
-        if not stages:
-            raise ValueError("pipeline needs at least one stage")
-        for s in stages:
-            if not isinstance(s, Stage):
-                raise TypeError(f"{s!r} is not a Stage subclass instance")
-        self.stages = list(stages)
         self.queue_size = queue_size
         self._n_threads = threads
         self._n_procs = processes
-        self.evaluators = [as_evaluator(e) for e in evaluators]
-        self.run_evaluators = list(run_evaluators)
-        self.reporters = [LogReporter()] if reporters is None else list(reporters)
-        self.evaluation = EvalOptions.coerce(evaluation)
+        self.stages: list[Stage] = []
+        self.evaluators: list[Evaluator] = []
+        self.run_evaluators: list[RunEvaluator] = []
+        self.reporters: list[Reporter] = [LogReporter()] if reporters is None else []
+        self.evaluation: EvalOptions | None = None
         self.last_summary: RunSummary | None = None
+        for s in stages:
+            self.add_stage(s)
+        for e in evaluators:
+            self.add_evaluator(e)
+        for r in run_evaluators:
+            self.add_run_evaluator(r)
+        for r in reporters or ():
+            self.add_reporter(r)
+        self.set_evaluation(evaluation)
+
+    def add_stage(self, stage: Stage | type[Stage], /, **kwargs: Any) -> Pipeline:
+        """Append a stage to the end of the pipeline.
+
+        Args:
+            stage: A :class:`~ragrock.stage.Stage` instance, or a ``Stage``
+                subclass that is instantiated with ``**kwargs``.
+            **kwargs: Constructor arguments, only allowed when ``stage`` is a class.
+
+        Returns:
+            The pipeline itself, so calls can be chained.
+
+        Raises:
+            TypeError: ``stage`` is not a Stage instance or subclass, or
+                ``kwargs`` were given together with an instance.
+
+        Example::
+
+            pipe = Pipeline(threads=10, processes=10)
+            pipe.add_stage(LoadStage()).add_stage(DetectStage)
+            if clean:
+                pipe.add_stage(CleanStage, workers=2)
+        """
+        self.stages.append(_instance(stage, Stage, kwargs))
+        return self
+
+    def add_evaluator(
+        self, evaluator: Evaluator | type[Evaluator] | Callable, /, **kwargs: Any
+    ) -> Pipeline:
+        """Add an item :class:`~ragrock.evaluation.Evaluator`, run after the last stage.
+
+        Args:
+            evaluator: An ``Evaluator`` instance, an ``Evaluator`` subclass
+                (instantiated with ``**kwargs``), or a plain sync/async
+                ``fn(item, trace)`` (wrapped in a ``FunctionEvaluator``; ``**kwargs``
+                go to it, e.g. ``name=`` / ``requires=`` / ``on_failed=``).
+            **kwargs: Constructor arguments; not allowed with an instance.
+
+        Returns:
+            The pipeline itself, so calls can be chained.
+
+        Raises:
+            TypeError: Not an evaluator, class or callable, or ``kwargs`` given
+                with an instance.
+
+        Example::
+
+            pipe.add_evaluator(RecallAtK, k=5)
+            pipe.add_evaluator(exact_match, requires={"retrieve": ["ids"]})
+        """
+        if isinstance(evaluator, (Evaluator, type)):
+            ev = _instance(evaluator, Evaluator, kwargs)
+        elif callable(evaluator):
+            ev = FunctionEvaluator(evaluator, **kwargs)
+        else:
+            raise TypeError(f"{evaluator!r} is not an Evaluator or callable")
+        self.evaluators.append(ev)
+        return self
+
+    def add_run_evaluator(
+        self, evaluator: RunEvaluator | type[RunEvaluator], /, **kwargs: Any
+    ) -> Pipeline:
+        """Add a :class:`~ragrock.evaluation.RunEvaluator`, run once per evaluated run.
+
+        Args:
+            evaluator: A ``RunEvaluator`` instance, or a subclass instantiated
+                with ``**kwargs``.
+            **kwargs: Constructor arguments; not allowed with an instance.
+
+        Returns:
+            The pipeline itself, so calls can be chained.
+
+        Raises:
+            TypeError: Not a ``RunEvaluator``, or ``kwargs`` given with an instance.
+        """
+        self.run_evaluators.append(_instance(evaluator, RunEvaluator, kwargs))
+        return self
+
+    def add_reporter(self, reporter: Reporter | type[Reporter], /, **kwargs: Any) -> Pipeline:
+        """Add a :class:`~ragrock.evaluation.Reporter` for traces and the summary.
+
+        Reporters are added to the current list, so the default
+        :class:`~ragrock.evaluation.LogReporter` stays. Build the pipeline with
+        ``reporters=[]`` to start without it.
+
+        Args:
+            reporter: A ``Reporter`` instance, or a subclass instantiated with ``**kwargs``.
+            **kwargs: Constructor arguments; not allowed with an instance.
+
+        Returns:
+            The pipeline itself, so calls can be chained.
+
+        Raises:
+            TypeError: Not a ``Reporter``, or ``kwargs`` given with an instance.
+
+        Example::
+
+            pipe.add_reporter(JsonlReporter, directory="runs")
+        """
+        self.reporters.append(_instance(reporter, Reporter, kwargs))
+        return self
+
+    def set_evaluation(
+        self, evaluation: EvalOptions | bool | str | None = None, /, **options: Any
+    ) -> Pipeline:
+        """Set the default evaluation options for every run.
+
+        Pass either a value or keyword arguments, not both. ``run()``'s own
+        ``evaluation=`` argument still wins.
+
+        Args:
+            evaluation: :class:`~ragrock.evaluation.EvalOptions`, ``True`` (trace +
+                evaluate), ``False`` (off), ``"stats"`` / ``"full"``, or ``None``
+                (read ``RAGROCK_EVAL``).
+            **options: Fields of ``EvalOptions`` (``mode``, ``evaluate``,
+                ``sample``, ``workers``, ``run_id``, ``tags``).
+
+        Returns:
+            The pipeline itself, so calls can be chained.
+
+        Raises:
+            TypeError: Both a value and keyword arguments were given, or the value
+                has the wrong type.
+            ValueError: Invalid option values.
+
+        Example::
+
+            pipe.set_evaluation("full")
+            pipe.set_evaluation(evaluate=True, sample=0.1, tags={"model": "x"})
+        """
+        if options:
+            if evaluation is not None:
+                raise TypeError("pass either an evaluation value or keyword options, not both")
+            self.evaluation = EvalOptions(**options)
+        else:
+            self.evaluation = EvalOptions.coerce(evaluation)
+        return self
 
     @staticmethod
     async def _worker(stage, inq, outq, ctx):
@@ -166,6 +335,8 @@ class Pipeline:
 
     def _plan(self, opts: EvalOptions) -> list[Stage]:
         """Stages for one run: the user's, plus the evaluation stage if needed."""
+        if not self.stages:
+            raise ValueError("pipeline needs at least one stage; use add_stage()")
         stages = list(self.stages)
         if not opts.tracing:
             return stages
@@ -364,7 +535,7 @@ class Pipeline:
         Returns:
             The report table, so it can also be printed or saved.
         """
-        w = max(len("stage"), *(len(s.name) for s in self.stages)) + 2
+        w = max([len("stage"), *(len(s.name) for s in self.stages)]) + 2
         lines = [f"{'stage':<{w}}{'type':<15}{'workers':>8}{'ok':>6}{'err':>6}{'busy s':>9}"]
         lines += [
             f"{s.name:<{w}}{s.kind:<15}{s.workers:>8}{s.processed:>6}"

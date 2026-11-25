@@ -624,3 +624,90 @@ def test_trace_roundtrip():
     t = Trace("1", {"a": 1})
     t.evaluations["e"] = {"m": 1}
     assert Trace.from_dict(json.loads(json.dumps(t.to_dict()))) == t
+
+
+# ------------------------------------------------------------ builder methods
+class Threshold(Evaluator):
+    def __init__(self, limit):
+        self.limit = limit
+
+    def evaluate(self, item, trace):
+        return {"over": item > self.limit}
+
+
+class Tagged(MemoryReporter):
+    def __init__(self, tag):
+        super().__init__()
+        self.tag = tag
+
+
+def test_builder_methods_match_constructor_args():
+    mem = MemoryReporter()
+    p = (
+        Pipeline(reporters=[])
+        .add_stage(SyncAdd)
+        .add_evaluator(Threshold, limit=2)
+        .add_evaluator(lambda item, trace: {"even": item % 2 == 0}, name="parity")
+        .add_run_evaluator(MeanLatency)
+        .add_reporter(mem)
+        .add_reporter(Tagged, tag="t")
+        .set_evaluation(evaluate=True)
+    )
+    assert p.reporters[1].tag == "t"
+    assert sorted(p.collect_sync([1, 2])) == [2, 3]
+    evals = {t.item_id: t.evaluations for t in mem.traces}
+    assert evals["0"] == {"Threshold": {"over": False}, "parity": {"even": True}}
+    assert evals["1"] == {"Threshold": {"over": True}, "parity": {"even": False}}
+    assert p.last_summary.run_scores["MeanLatency"] == {"n": 2, "items": 2}
+    assert p.reporters[1].summary is p.last_summary
+
+
+def test_add_reporter_keeps_default_log_reporter():
+    p = Pipeline(SyncAdd()).add_reporter(MemoryReporter)
+    assert [type(r) for r in p.reporters] == [LogReporter, MemoryReporter]
+    assert Pipeline(SyncAdd(), reporters=[]).add_reporter(MemoryReporter).reporters[0]
+
+
+def test_conditional_evaluators():
+    for strict in (True, False):
+        p = pipe(SyncAdd())
+        if strict:
+            p.add_evaluator(Threshold, limit=0)
+        p.collect_sync([1], evaluation=True)
+        assert ("Threshold" in p.last_summary.scores) is strict
+
+
+def test_set_evaluation_values():
+    p = pipe(SyncAdd())
+    assert p.set_evaluation("stats") is p
+    assert p.evaluation == EvalOptions(mode="stats")
+    assert p.set_evaluation(True).evaluation.evaluate
+    assert p.set_evaluation(False).evaluation.mode == "off"
+    assert p.set_evaluation(sample=0.5).evaluation.sample == 0.5
+    assert p.set_evaluation().evaluation is None
+    with pytest.raises(TypeError, match="not both"):
+        p.set_evaluation("full", sample=0.5)
+    with pytest.raises(TypeError):
+        p.set_evaluation(1.5)
+    with pytest.raises(ValueError, match="sample"):
+        p.set_evaluation(sample=2)
+
+
+def test_builder_methods_validate_types():
+    p = pipe(SyncAdd())
+    with pytest.raises(TypeError, match="not an Evaluator"):
+        p.add_evaluator(42)
+    with pytest.raises(TypeError, match="not a Evaluator"):
+        p.add_evaluator(int)
+    with pytest.raises(TypeError, match="only allowed"):
+        p.add_evaluator(Threshold(1), limit=2)
+    with pytest.raises(TypeError, match="not a RunEvaluator"):
+        p.add_run_evaluator(lambda s, t: 1)
+    with pytest.raises(TypeError, match="only allowed"):
+        p.add_run_evaluator(MeanLatency(), x=1)
+    with pytest.raises(TypeError, match="not a Reporter"):
+        p.add_reporter(object())
+    with pytest.raises(TypeError, match="only allowed"):
+        p.add_reporter(MemoryReporter(), x=1)
+    with pytest.raises(TypeError, match="not a RunEvaluator"):
+        Pipeline(SyncAdd(), run_evaluators=[object()])

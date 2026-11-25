@@ -82,11 +82,42 @@ def run(pipe, source):
 # ---------------------------------------------------------------------- tests
 def test_validation():
     with pytest.raises(ValueError, match="at least one stage"):
-        Pipeline()
+        run(Pipeline(), [1])
     with pytest.raises(TypeError, match="not a Stage"):
         Pipeline(lambda x: x)
+    with pytest.raises(TypeError, match="not a Stage"):
+        Pipeline().add_stage(int)
+    with pytest.raises(TypeError, match="only allowed when passing a Stage class"):
+        Pipeline().add_stage(AddOne(), workers=2)
     with pytest.raises(ValueError, match="workers"):
         AddOne(workers=-1)
+
+
+def test_add_stage_instances_and_classes():
+    pipe = Pipeline(threads=4, processes=2)
+    assert pipe.add_stage(AddOne()) is pipe  # chainable
+    pipe.add_stage(Double, delay=0.0, name="dbl", workers=2)
+    assert [s.name for s in pipe.stages] == ["AddOne", "dbl"]
+    assert pipe.stages[1].workers == 2
+    assert sorted(run(pipe, range(5))) == [2, 4, 6, 8, 10]
+
+
+def test_add_stage_after_constructor_stages():
+    pipe = Pipeline(AddOne())
+    pipe.add_stage(AddOne).add_stage(Double())
+    assert run(pipe, range(3)) == [4, 6, 8]
+
+
+@pytest.mark.parametrize("double", [True, False])
+def test_conditional_pipeline(double):
+    pipe = Pipeline(threads=2).add_stage(AddOne)
+    if double:
+        pipe.add_stage(Double)
+    assert run(pipe, [1, 2]) == ([4, 6] if double else [2, 3])
+
+
+def test_report_empty_pipeline():
+    assert "stage" in Pipeline().report()
 
 
 def test_sync_and_async_stages_in_order():
