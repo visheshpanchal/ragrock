@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling>=1.24"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
@@ -8,8 +8,13 @@ dynamic = ["version"]
 description = "PDF / DOCX / HTML / XML -> clean markdown + text for RAG pipelines."
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Vishesh Panchal" }]
 keywords = ["rag", "pdf", "ocr", "docx", "html", "xml", "markdown", "extraction", "llm"]
 classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.11",
@@ -17,6 +22,8 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Operating System :: OS Independent",
     "Topic :: Text Processing",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Typing :: Typed",
 ]
 dependencies = [
     "pydantic>=2.5",
@@ -29,6 +36,11 @@ dependencies = [
     "defusedxml>=0.7",
     "loguru>=0.7",
 ]
+
+[project.urls]
+Homepage = "https://github.com/visheshpanchal/ragrock"
+Source = "https://github.com/visheshpanchal/ragrock"
+Issues = "https://github.com/visheshpanchal/ragrock/issues"
 
 [project.scripts]
 ragrock = "ragrock.cli:main"
@@ -53,10 +65,12 @@ docs = [
 [tool.hatch.version]
 path = "src/ragrock/__init__.py"
 
+[tool.hatch.build.targets.sdist]
+exclude = [".idea", "docs/_build", "Makefile"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/ragrock"]
 
-# ------------------------------------------------------------------ ruff
 [tool.ruff]
 line-length = 100
 target-version = "py311"
@@ -68,7 +82,6 @@ extend-select = ["I"]
 [tool.ruff.lint.isort]
 known-first-party = ["ragrock"]
 
-# ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 minversion = "8.0"
 testpaths = ["tests"]
@@ -90,7 +103,6 @@ filterwarnings = [
     "ignore:builtin type .* has no __module__ attribute:DeprecationWarning",
 ]
 
-# -------------------------------------------------------------- coverage
 [tool.coverage.run]
 source = ["ragrock"]
 branch = true

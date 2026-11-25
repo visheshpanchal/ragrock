@@ -215,7 +215,7 @@ def test_async_source_and_async_api():
         return out, p.last_summary
 
     out, summary = asyncio.run(main())
-    assert out == [0, 2, 4]
+    assert sorted(out) == [0, 2, 4]  # workers may emit out of input order
     assert summary.score("Hit", "hit") == pytest.approx(1 / 3)
 
 
@@ -280,6 +280,7 @@ def test_evaluators_sync_async_function_and_number_results():
     out = p.collect_sync(
         [Labeled(i, {"want": 2}) for i in range(4)], evaluation=True, with_trace=True
     )
+    out.sort(key=lambda pair: pair[0])  # workers may emit out of input order
     assert [x for x, _ in out] == [0, 2, 4, 6]
     t = out[1][1]
     assert t.evaluations["Hit"] == {"hit": True, "doubled": 2}

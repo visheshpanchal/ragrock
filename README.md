@@ -22,12 +22,19 @@ ragrock is an end-to-end framework for building retrieval-augmented generation (
 
 ## Installation
 
-ragrock needs Python 3.11 or newer. Install it from source:
+ragrock needs Python 3.11 or newer. Install it from PyPI:
 
 ```bash
+pip install ragrock              # core
+pip install "ragrock[llm]"       # + OpenRouter vision client
+```
+
+To work on ragrock itself, install it from source:
+
+```bash
+git clone https://github.com/visheshpanchal/ragrock.git
 cd ragrock
-pip install -e .                 # core
-pip install -e ".[llm]"          # + OpenRouter vision client
+pip install -e ".[dev]"
 ```
 
 To OCR scanned pages you also need the Tesseract binary:
@@ -69,7 +76,7 @@ with open("policy.docx", "rb") as fh:
 docs = extractor.extract_directory("./data", recursive=True, max_workers=4)
 ```
 
-More examples are in [example_usage.py](example_usage.py).
+More examples are in [examples/](https://github.com/visheshpanchal/ragrock/tree/main/examples).
 
 ## Evaluation
 

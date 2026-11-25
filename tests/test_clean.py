@@ -59,7 +59,7 @@ def test_doc_cleaners_can_return_new_or_none():
 
 def test_clean_stage_options():
     assert CleanStage().cleaners[0] is normalize_unicode
-    assert CleanStage([]).cleaners == ()
+    assert CleanStage().doc_cleaners == ()
 
     def redact(s):
         return re.sub(r"\S+@\S+", "[email]", s)
@@ -73,6 +73,6 @@ def test_extractor_with_clean_stage():
     def shout(s):
         return s.upper()
 
-    ex = DocumentExtractor(clean=CleanStage([shout]))
+    ex = DocumentExtractor(clean=CleanStage(extra=[shout]))
     assert ex.extract(b"<html><body><p>hi</p></body></html>").text == "HI"
     assert [type(s).__name__ for s in ex.stages()][-1] == "CleanStage"

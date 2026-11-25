@@ -118,7 +118,7 @@ def test_openrouter_client_joins_text_content_parts(fake_openrouter):
         SimpleNamespace(type="image_url", image_url=None),
         SimpleNamespace(type="text", text="body\n<<CONFIDENCE: 0.95>>"),
     ]
-    res = OpenRouterVisionClient().transcribe(PNG, "p")
+    res = OpenRouterVisionClient(model="vendor/model").transcribe(PNG, "p")
     assert (res.markdown, res.confidence) == ("# Page\nbody", 0.95)
 
 
